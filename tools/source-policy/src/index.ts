@@ -125,7 +125,12 @@ function checkFileNaming(filePath: string): void {
     return;
   }
 
-  const stem = nameStem(fileName);
+  // Test files (e.g. contracts.test.ts) are checked without the .test suffix.
+  let stem = nameStem(fileName);
+  if (stem.endsWith(".test")) {
+    stem = stem.slice(0, -".test".length);
+  }
+
   if (!isKebabCase(stem)) {
     addViolation(
       filePath,

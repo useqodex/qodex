@@ -34,13 +34,7 @@ export type DependencyType =
   | "peer"
   | "workspace";
 
-export type UpdateType =
-  | "patch"
-  | "minor"
-  | "major"
-  | "security"
-  | "compatible"
-  | "explicit";
+export type UpdateType = "patch" | "minor" | "major" | "security" | "compatible" | "explicit";
 
 export type ReleaseChannel = "stable" | "prerelease" | "tag";
 
@@ -107,7 +101,6 @@ export interface EvidenceReference {
   source: string;
 }
 
-
 // ---------------------------------------------------------------------------
 // Package identity
 // ---------------------------------------------------------------------------
@@ -127,13 +120,13 @@ export interface PackageIdentity {
 
 export interface DependencyRecord {
   identity: PackageIdentity;
-  currentVersion: string;
-  requestedRange: string;
+  currentVersion: string | undefined;
+  requestedRange: string | undefined;
   resolvedVersion: string | undefined;
   dependencyType: DependencyType;
   direct: boolean;
   workspace: boolean;
-  sourceManifest: string;
+  sourceManifest: string | undefined;
   sourceLockfile: string | undefined;
 }
 

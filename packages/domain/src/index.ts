@@ -1,10 +1,6 @@
 // Qodex domain package: shared data contracts and validation.
 // Re-exports all contract types, schema versions, validators, and serialization.
 
-export {
-  domainSchemaVersion,
-  contractSchemaVersions,
-} from "./contracts";
 export type {
   AnalysisResult,
   CiFinding,
@@ -12,9 +8,9 @@ export type {
   DependencyRecord,
   DependencySummary,
   DependencyType,
+  Eligibility,
   EvidenceRecord,
   EvidenceReference,
-  Eligibility,
   Exclusion,
   PackageIdentity,
   PolicyDecision,
@@ -22,12 +18,12 @@ export type {
   ReleaseChannel,
   ReleaseMetadata,
   RepositorySnapshot,
+  ReviewFinding,
+  ReviewSeverity,
   RiskCategory,
   RiskConfidence,
   RiskFinding,
   RiskSeverity,
-  ReviewFinding,
-  ReviewSeverity,
   UpdateCandidate,
   UpdateEntry,
   UpdateGroup,
@@ -36,6 +32,12 @@ export type {
   UpdateType,
 } from "./contracts";
 export {
+  contractSchemaVersions,
+  domainSchemaVersion,
+} from "./contracts";
+export { fromJson, toJson } from "./serialize";
+export {
+  type ValidationResult,
   validateAnalysisResult,
   validateCiFinding,
   validateDependencyRecord,
@@ -44,11 +46,9 @@ export {
   validatePolicyDecision,
   validateReleaseMetadata,
   validateRepositorySnapshot,
-  validateRiskFinding,
   validateReviewFinding,
+  validateRiskFinding,
   validateUpdateCandidate,
   validateUpdatePlan,
   validateUpdateResult,
-  type ValidationResult,
 } from "./validate";
-export { fromJson, toJson } from "./serialize";

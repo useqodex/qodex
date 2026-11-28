@@ -1,30 +1,30 @@
 import type {
   AnalysisResult,
+  CiClassification,
   CiFinding,
   Conflict,
   DependencyRecord,
+  Eligibility,
   EvidenceRecord,
   Exclusion,
   PackageIdentity,
   PolicyDecision,
+  PolicyDecisionValue,
+  ReleaseChannel,
   ReleaseMetadata,
   RepositorySnapshot,
-  RiskFinding,
   ReviewFinding,
+  ReviewSeverity,
+  RiskCategory,
+  RiskConfidence,
+  RiskFinding,
+  RiskSeverity,
   UpdateCandidate,
   UpdateEntry,
   UpdateGroup,
   UpdatePlan,
   UpdateResult,
   UpdateType,
-  ReleaseChannel,
-  Eligibility,
-  RiskCategory,
-  RiskSeverity,
-  RiskConfidence,
-  CiClassification,
-  ReviewSeverity,
-  PolicyDecisionValue,
 } from "./contracts";
 
 export interface ValidationResult {
@@ -32,21 +32,13 @@ export interface ValidationResult {
   errors: string[];
 }
 
-function required(
-  value: unknown,
-  field: string,
-  context: string,
-): asserts value is string {
+function required(value: unknown, field: string, context: string): asserts value is string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`${context}: "${field}" must be a non-empty string`);
   }
 }
 
-function requiredArray<T>(
-  value: unknown,
-  field: string,
-  context: string,
-): asserts value is T[] {
+function requiredArray<T>(value: unknown, field: string, context: string): asserts value is T[] {
   if (!Array.isArray(value)) {
     throw new Error(`${context}: "${field}" must be an array`);
   }
@@ -57,22 +49,13 @@ function requiredRecord(
   field: string,
   context: string,
 ): asserts value is Record<string, unknown> {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${context}: "${field}" must be an object`);
   }
 }
 
 function isScore(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= 0 &&
-    value <= 100
-  );
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
 export function validatePackageIdentity(
@@ -93,7 +76,6 @@ export function validatePackageIdentity(
   return { valid: errors.length === 0, errors };
 }
 
-
 export function validateDependencyRecord(
   value: unknown,
   context = "DependencyRecord",
@@ -101,22 +83,12 @@ export function validateDependencyRecord(
   const errors: string[] = [];
   try {
     const record = value as DependencyRecord;
-    const identity = validatePackageIdentity(
-      record.identity,
-      `${context}.identity`,
-    );
+    const identity = validatePackageIdentity(record.identity, `${context}.identity`);
     errors.push(...identity.errors);
     required(record.currentVersion, "currentVersion", context);
     required(record.requestedRange, "requestedRange", context);
     required(record.sourceManifest, "sourceManifest", context);
-    const validTypes = [
-      "direct",
-      "transitive",
-      "development",
-      "optional",
-      "peer",
-      "workspace",
-    ];
+    const validTypes = ["direct", "transitive", "development", "optional", "peer", "workspace"];
     if (!validTypes.includes(record.dependencyType)) {
       errors.push(`${context}: "dependencyType" must be a valid dependency type`);
     }
@@ -163,12 +135,7 @@ export function validateUpdateCandidate(
     }
     required(candidate.registrySource, "registrySource", context);
     requiredRecord(candidate.releaseMetadata, "releaseMetadata", context);
-    const validEligibility: Eligibility[] = [
-      "eligible",
-      "excluded",
-      "blocked",
-      "pending",
-    ];
+    const validEligibility: Eligibility[] = ["eligible", "excluded", "blocked", "pending"];
     if (!validEligibility.includes(candidate.eligibility)) {
       errors.push(`${context}: "eligibility" must be a valid eligibility`);
     }
@@ -216,11 +183,7 @@ export function validateEvidenceRecord(
   return { valid: errors.length === 0, errors };
 }
 
-
-export function validateRiskFinding(
-  value: unknown,
-  context = "RiskFinding",
-): ValidationResult {
+export function validateRiskFinding(value: unknown, context = "RiskFinding"): ValidationResult {
   const errors: string[] = [];
   try {
     const finding = value as RiskFinding;
@@ -235,13 +198,7 @@ export function validateRiskFinding(
     if (!validCategories.includes(finding.category)) {
       errors.push(`${context}: "category" must be a valid risk category`);
     }
-    const validSeverities: RiskSeverity[] = [
-      "very-low",
-      "low",
-      "moderate",
-      "high",
-      "critical",
-    ];
+    const validSeverities: RiskSeverity[] = ["very-low", "low", "moderate", "high", "critical"];
     if (!validSeverities.includes(finding.severity)) {
       errors.push(`${context}: "severity" must be a valid severity`);
     }
@@ -258,10 +215,7 @@ export function validateRiskFinding(
     if (!validConfidences.includes(finding.confidence)) {
       errors.push(`${context}: "confidence" must be a valid confidence`);
     }
-    const identity = validatePackageIdentity(
-      finding.packageIdentity,
-      `${context}.packageIdentity`,
-    );
+    const identity = validatePackageIdentity(finding.packageIdentity, `${context}.packageIdentity`);
     errors.push(...identity.errors);
     requiredArray(finding.evidence, "evidence", context);
     for (const item of finding.evidence) {
@@ -278,10 +232,7 @@ export function validateRiskFinding(
   return { valid: errors.length === 0, errors };
 }
 
-export function validateUpdatePlan(
-  value: unknown,
-  context = "UpdatePlan",
-): ValidationResult {
+export function validateUpdatePlan(value: unknown, context = "UpdatePlan"): ValidationResult {
   const errors: string[] = [];
   try {
     const plan = value as UpdatePlan;
@@ -306,10 +257,7 @@ export function validateUpdatePlan(
   return { valid: errors.length === 0, errors };
 }
 
-export function validateUpdateResult(
-  value: unknown,
-  context = "UpdateResult",
-): ValidationResult {
+export function validateUpdateResult(value: unknown, context = "UpdateResult"): ValidationResult {
   const errors: string[] = [];
   try {
     const result = value as UpdateResult;
@@ -332,11 +280,7 @@ export function validateUpdateResult(
   return { valid: errors.length === 0, errors };
 }
 
-
-export function validateCiFinding(
-  value: unknown,
-  context = "CiFinding",
-): ValidationResult {
+export function validateCiFinding(value: unknown, context = "CiFinding"): ValidationResult {
   const errors: string[] = [];
   try {
     const finding = value as CiFinding;
@@ -372,10 +316,7 @@ export function validateCiFinding(
   return { valid: errors.length === 0, errors };
 }
 
-export function validateReviewFinding(
-  value: unknown,
-  context = "ReviewFinding",
-): ValidationResult {
+export function validateReviewFinding(value: unknown, context = "ReviewFinding"): ValidationResult {
   const errors: string[] = [];
   try {
     const finding = value as ReviewFinding;
@@ -383,13 +324,7 @@ export function validateReviewFinding(
     required(finding.title, "title", context);
     required(finding.description, "description", context);
     required(finding.category, "category", context);
-    const validSeverities: ReviewSeverity[] = [
-      "info",
-      "low",
-      "moderate",
-      "high",
-      "critical",
-    ];
+    const validSeverities: ReviewSeverity[] = ["info", "low", "moderate", "high", "critical"];
     if (!validSeverities.includes(finding.severity)) {
       errors.push(`${context}: "severity" must be a valid severity`);
     }
@@ -498,8 +433,8 @@ export type {
   PolicyDecision,
   ReleaseMetadata,
   RepositorySnapshot,
-  RiskFinding,
   ReviewFinding,
+  RiskFinding,
   UpdateCandidate,
   UpdateEntry,
   UpdateGroup,

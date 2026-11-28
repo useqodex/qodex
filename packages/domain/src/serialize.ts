@@ -21,9 +21,7 @@ export function fromJson<T>(
   try {
     parsed = JSON.parse(json);
   } catch (error) {
-    errors.push(
-      error instanceof Error ? error.message : "Invalid JSON",
-    );
+    errors.push(error instanceof Error ? error.message : "Invalid JSON");
     return { data: undefined, errors };
   }
 

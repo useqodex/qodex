@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { PackageIdentity, RiskFinding, UpdatePlan } from "./src/index";
 import {
+  contractSchemaVersions,
+  domainSchemaVersion,
   validateAnalysisResult,
   validateCiFinding,
   validateDependencyRecord,
@@ -8,16 +11,13 @@ import {
   validatePolicyDecision,
   validateReleaseMetadata,
   validateRepositorySnapshot,
-  validateRiskFinding,
   validateReviewFinding,
+  validateRiskFinding,
   validateUpdateCandidate,
   validateUpdatePlan,
   validateUpdateResult,
-  domainSchemaVersion,
-  contractSchemaVersions,
 } from "./src/index";
-import { toJson, fromJson } from "./src/serialize";
-import type { PackageIdentity, UpdatePlan, RiskFinding } from "./src/index";
+import { fromJson, toJson } from "./src/serialize";
 
 const baseIdentity: PackageIdentity = {
   ecosystem: "npm",
@@ -101,7 +101,6 @@ describe("domain contracts", () => {
     const result = validateUpdateCandidate(candidate);
     expect(result.valid).toBe(true);
   });
-
 
   it("validates a valid evidence record", () => {
     const evidence = {
