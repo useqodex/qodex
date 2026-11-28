@@ -47,6 +47,7 @@ coverage/
 
 apps/docs/.next/
 apps/docs/out/
+apps/docs/next-env.d.ts
 
 .test-output/
 .test-results/
