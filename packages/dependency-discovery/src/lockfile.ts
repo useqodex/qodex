@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { DependencyRecord, DependencyType, PackageIdentity } from "@qodex/domain";
+import type { DependencyRecord, PackageIdentity } from "@qodex/domain";
 
 export interface LockfileParseError {
   file: string;

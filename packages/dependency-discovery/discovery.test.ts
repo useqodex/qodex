@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { DependencyRecord } from "@qodex/domain";
 import { describe, expect, it } from "vitest";
 import {
   detectWorkspaces,
@@ -103,8 +102,8 @@ describe("manifest parsing", () => {
     fs.writeFileSync(path.join(dir, "package.json"), "{ not valid json", "utf8");
     const result = parseManifest(path.join(dir, "package.json"));
     expect(result).toBeDefined();
-    expect(result!.errors.length).toBeGreaterThan(0);
-    expect(result!.dependencies).toEqual({});
+    expect(result?.errors.length).toBeGreaterThan(0);
+    expect(result?.dependencies).toEqual({});
     fs.rmSync(dir, { recursive: true, force: true });
   });
 

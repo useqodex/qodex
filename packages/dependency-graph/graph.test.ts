@@ -2,7 +2,7 @@ import type { DependencyRecord, PackageIdentity } from "@qodex/domain";
 import { describe, expect, it } from "vitest";
 import { DependencyGraph } from "./src/graph";
 
-function makeIdentity(name: string, version?: string): PackageIdentity {
+function makeIdentity(name: string): PackageIdentity {
   return {
     ecosystem: "npm",
     registry: "https://registry.npmjs.org",
@@ -20,7 +20,7 @@ function makeRecord(
   direct: boolean = true,
 ): DependencyRecord {
   return {
-    identity: makeIdentity(name, version),
+    identity: makeIdentity(name),
     currentVersion: version,
     requestedRange: undefined,
     resolvedVersion: version,

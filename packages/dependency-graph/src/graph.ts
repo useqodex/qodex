@@ -86,15 +86,19 @@ export class DependencyGraph {
     };
     this.edges.add(edge);
 
-    if (!this.dependencies.has(fromKey)) {
-      this.dependencies.set(fromKey, new Set());
+    let deps = this.dependencies.get(fromKey);
+    if (!deps) {
+      deps = new Set();
+      this.dependencies.set(fromKey, deps);
     }
-    this.dependencies.get(fromKey)!.add(toKey);
+    deps.add(toKey);
 
-    if (!this.dependents.has(toKey)) {
-      this.dependents.set(toKey, new Set());
+    let dependents = this.dependents.get(toKey);
+    if (!dependents) {
+      dependents = new Set();
+      this.dependents.set(toKey, dependents);
     }
-    this.dependents.get(toKey)!.add(fromKey);
+    dependents.add(fromKey);
   }
 
   getNodes(): GraphNode[] {
@@ -143,7 +147,8 @@ export class DependencyGraph {
     const queue = [startKey];
 
     while (queue.length > 0) {
-      const current = queue.shift()!;
+      const current = queue.shift();
+      if (current === undefined) continue;
       if (visited.has(current)) continue;
       visited.add(current);
 

@@ -10,7 +10,6 @@ import {
   validatePackageIdentity,
   validatePolicyDecision,
   validateReleaseMetadata,
-  validateRepositorySnapshot,
   validateReviewFinding,
   validateRiskFinding,
   validateUpdateCandidate,
@@ -76,13 +75,13 @@ describe("domain contracts", () => {
       currentVersion: "4.17.21",
       requestedRange: "^4.17.0",
       resolvedVersion: undefined,
-      dependencyType: "unknown" as any,
+      dependencyType: "unknown",
       direct: true,
       workspace: false,
       sourceManifest: "package.json",
       sourceLockfile: undefined,
     };
-    const result = validateDependencyRecord(record);
+    const result = validateDependencyRecord(record as unknown);
     expect(result.valid).toBe(false);
   });
 
