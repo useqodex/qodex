@@ -1,0 +1,36 @@
+{
+  "name": "qodex",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent dependency management, intelligence, automation, and code review ecosystem.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "npm@12.2.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "adapters/*",
+    "integrations/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "build": "turbo run build",
+    "check-types": "turbo run check-types",
+    "test": "turbo run test",
+    "test:coverage": "turbo run test:coverage",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && npm run check-types && npm run test && npm run build",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.0",
+    "tsx": "^4.20.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
