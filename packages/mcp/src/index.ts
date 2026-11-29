@@ -1,18 +1,30 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { discoverDependencies } from "@qodex/registry";
 import { TOOL_DEFINITIONS } from "./types.js";
 
 const server = new McpServer({ name: "qodex", version: "0.1.0" });
 
 for (const tool of TOOL_DEFINITIONS) {
-  server.registerTool(
-    tool.name,
-    { description: tool.description },
-    async () => ({
+  if (tool.name === "qodex_scan") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      const rootPath = String(args?.rootPath ?? "");
+      if (!rootPath) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath required" }) }], isError: true } as any;
+      }
+      try {
+        const result = discoverDependencies({ startPath: rootPath });
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else {
+    server.registerTool(tool.name, { description: tool.description }, async () => ({
       content: [{ type: "text", text: JSON.stringify({ success: false, error: "not implemented" }) }],
       isError: true,
-    } as any),
-  );
+    } as any));
+  }
 }
 
 const transport = new StdioServerTransport();

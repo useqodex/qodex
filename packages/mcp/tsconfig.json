@@ -14,6 +14,7 @@
     { "path": "../graph" },
     { "path": "../intelligence" },
     { "path": "../risk" },
+    { "path": "../registry" },
     { "path": "../review" },
     { "path": "../updates" }
   ],
