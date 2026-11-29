@@ -454,9 +454,9 @@ describe("pr-summary", () => {
     const summary = generatePRSummary(findings, context);
     const markdown = formatPRSummaryMarkdown(summary);
 
-    expect(markdown).toContain("# 📋 Code Review Summary");
-    expect(markdown).toContain("**Total Findings:** 1");
-    expect(markdown).toContain("🟠 High");
+    expect(markdown).toContain("Qodex / Code Review");
+    expect(markdown).toContain("Total findings        1");
+    expect(markdown).toContain("high                1");
   });
 
   it("should recommend request-changes for critical findings", () => {

@@ -13,6 +13,10 @@ vi.mock("@actions/core", () => ({
   setFailed: vi.fn(),
   info: vi.fn(),
   warning: vi.fn(),
+  summary: {
+    addRaw: vi.fn(),
+    write: vi.fn(),
+  },
 }));
 
 // Mock @actions/github
