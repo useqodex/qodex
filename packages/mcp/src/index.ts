@@ -5,7 +5,7 @@ import { DependencyGraph } from "@qodex/graph";
 import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
 import { parseJUnitXml } from "@qodex/ci";
 import { runReview } from "@qodex/review";
-import { generateUpdatePlan } from "@qodex/updates";
+import { generateUpdatePlan, executeUpdatePlan, evaluatePolicy } from "@qodex/updates";
 import { extractSymbols, parseGitDiff, classifyFile } from "@qodex/intelligence";
 import { readFileSync } from "node:fs";
 import { TOOL_DEFINITIONS } from "./types.js";
@@ -129,8 +129,29 @@ for (const tool of TOOL_DEFINITIONS) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
     });
+  } else if (tool.name === "qodex_policy_evaluate") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const decision = evaluatePolicy({
+          riskFindings: Array.isArray(args?.riskFindings) ? args.riskFindings : [],
+          securityFindings: Array.isArray(args?.securityFindings) ? args.securityFindings : [],
+        });
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: decision }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_execute_update") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const result = executeUpdatePlan(args?.plan, { dryRun: args?.dryRun !== false });
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
   } else {
-    server.registerTool(tool.name, { description: tool.description }, async () => ({
+    server.registerTool((tool as any).name, { description: (tool as any).description }, async () => ({
       content: [{ type: "text", text: JSON.stringify({ success: false, error: "not implemented" }) }],
       isError: true,
     } as any));

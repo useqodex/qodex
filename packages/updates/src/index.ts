@@ -13,3 +13,8 @@ export {
   type StrategyConfig,
   type UpdateStrategy,
 } from "./strategy";
+export { evaluatePolicy, type PolicyInput } from "./policy";
+export {
+  executeUpdatePlan,
+  type ExecutionResult,
+} from "./executor";
