@@ -1,0 +1,28 @@
+{
+  "name": "@qodex/pr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex Pull Request automation: branch management, manifest/lockfile updates, commit and PR creation for dependency updates.",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@octokit/rest": "^20.1.2",
+    "@qodex/domain": "0.1.0",
+    "@qodex/updates": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

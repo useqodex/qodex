@@ -25,7 +25,10 @@
       "@qodex/cli": ["packages/cli/src"],
       "@qodex/registry": ["packages/registry/src"],
       "@qodex/graph": ["packages/graph/src"],
-      "@qodex/updates": ["packages/updates/src"]
+      "@qodex/updates": ["packages/updates/src"],
+      "@qodex/pr": ["packages/pr/src"],
+      "@qodex/ci": ["packages/ci/src"],
+      "@qodex/intelligence": ["packages/intelligence/src"]
     }
   },
   "exclude": ["node_modules", "dist", "build", "coverage", ".next"]

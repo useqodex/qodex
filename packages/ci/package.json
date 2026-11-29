@@ -1,0 +1,26 @@
+{
+  "name": "@qodex/ci",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex CI Regression Intelligence: JUnit/Jest/Vitest parsers, workflow log reader, failure fingerprints, baseline/candidate models, test diff, infrastructure classification, flaky test heuristics, dependency correlation, confidence classifications, evidence reports",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@qodex/domain": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
