@@ -5,6 +5,7 @@ import { DependencyGraph } from "@qodex/graph";
 import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
 import { parseJUnitXml } from "@qodex/ci";
 import { runReview } from "@qodex/review";
+import { generateUpdatePlan } from "@qodex/updates";
 import { extractSymbols, parseGitDiff, classifyFile } from "@qodex/intelligence";
 import { readFileSync } from "node:fs";
 import { TOOL_DEFINITIONS } from "./types.js";
@@ -99,6 +100,31 @@ for (const tool of TOOL_DEFINITIONS) {
         };
         const result = await runReview(context as any);
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_inspect" || tool.name === "qodex_versions") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const rootPath = String(args?.rootPath ?? "");
+        if (!rootPath) {
+          return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath required" }) }], isError: true } as any;
+        }
+        const discovery = discoverDependencies({ startPath: rootPath });
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: discovery }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_plan_update") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const rootPath = String(args?.rootPath ?? "");
+        const candidates = Array.isArray(args?.candidates) ? args.candidates : [];
+        const snapshot = { path: rootPath, digest: "", capturedAt: new Date().toISOString() };
+        const plan = generateUpdatePlan(candidates, snapshot, "0.1.0", undefined);
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: plan }) }] } as any;
       } catch (e) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
