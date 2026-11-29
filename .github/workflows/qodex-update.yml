@@ -1,4 +1,4 @@
-name: Qodex Dependency Update
+name: Qodex / Dependency Updates
 on:
   workflow_dispatch:
     inputs:

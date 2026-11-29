@@ -1,4 +1,4 @@
-name: Qodex Risk Analysis
+name: Qodex / Risk Assessment
 on:
   push:
     branches: [main]

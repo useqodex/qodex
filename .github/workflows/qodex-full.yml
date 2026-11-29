@@ -1,4 +1,4 @@
-name: Qodex Full Pipeline
+name: Qodex / CI
 on:
   push:
     branches: [main]

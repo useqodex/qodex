@@ -1,4 +1,4 @@
-name: Qodex Dependency Scan
+name: Qodex / Dependency Analysis
 on:
   push:
     branches: [main]

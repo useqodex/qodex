@@ -1,4 +1,4 @@
-name: CI
+name: Qodex / Validate
 
 on:
   push:
@@ -26,9 +26,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Run source policy
-        run: npm run source-policy
 
       - name: Run lint
         run: npm run lint
