@@ -1,0 +1,19 @@
+{
+  "name": "@qodex/policy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex source policy checker: file naming, identifier naming, and JavaScript prohibition.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "check": "tsx src/index.ts",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "typescript": "^5.8.0"
+  }
+}

@@ -22,7 +22,7 @@
     "check-types": "turbo run check-types",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "source-policy": "tsx tools/source-policy/src/index.ts",
+    "source-policy": "tsx tools/policy/src/index.ts",
     "test": "turbo run test",
     "test:coverage": "turbo run test:coverage",
     "clean": "turbo run clean"

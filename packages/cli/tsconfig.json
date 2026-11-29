@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "declarationDir": "dist/types",
+    "noEmit": false
+  },
+  "references": [
+    { "path": "../domain" },
+    { "path": "../registry" },
+    { "path": "../graph" },
+    { "path": "../updates" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "*.test.ts"]
+}

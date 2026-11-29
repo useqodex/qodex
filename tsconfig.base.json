@@ -18,7 +18,15 @@
     "noEmit": true,
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@qodex/domain": ["packages/domain/src"],
+      "@qodex/cli": ["packages/cli/src"],
+      "@qodex/registry": ["packages/registry/src"],
+      "@qodex/graph": ["packages/graph/src"],
+      "@qodex/updates": ["packages/updates/src"]
+    }
   },
   "exclude": ["node_modules", "dist", "build", "coverage", ".next"]
 }

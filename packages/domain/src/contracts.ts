@@ -2,9 +2,7 @@
 // All shared results are typed, versioned, validated, serializable,
 // and interface-independent. Value identifiers use camelCase.
 
-// ---------------------------------------------------------------------------
 // Schema versions
-// ---------------------------------------------------------------------------
 
 export const domainSchemaVersion = "1.0.0";
 
@@ -22,9 +20,7 @@ export const contractSchemaVersions = {
   analysisResult: "1.0.0",
 } as const;
 
-// ---------------------------------------------------------------------------
 // Common types
-// ---------------------------------------------------------------------------
 
 export type DependencyType =
   | "direct"
@@ -101,9 +97,7 @@ export interface EvidenceReference {
   source: string;
 }
 
-// ---------------------------------------------------------------------------
 // Package identity
-// ---------------------------------------------------------------------------
 
 export interface PackageIdentity {
   ecosystem: string;
@@ -114,9 +108,7 @@ export interface PackageIdentity {
   canonicalId: string;
 }
 
-// ---------------------------------------------------------------------------
 // Dependency record
-// ---------------------------------------------------------------------------
 
 export interface DependencyRecord {
   identity: PackageIdentity;
@@ -130,9 +122,7 @@ export interface DependencyRecord {
   sourceLockfile: string | undefined;
 }
 
-// ---------------------------------------------------------------------------
 // Update candidate
-// ---------------------------------------------------------------------------
 
 export interface UpdateCandidate {
   packageIdentity: PackageIdentity;
@@ -146,9 +136,7 @@ export interface UpdateCandidate {
   exclusionReasons: string[];
 }
 
-// ---------------------------------------------------------------------------
 // Update plan
-// ---------------------------------------------------------------------------
 
 export interface UpdateEntry {
   packageIdentity: PackageIdentity;
@@ -194,9 +182,7 @@ export interface UpdatePlan {
   validationRequirements: string[];
 }
 
-// ---------------------------------------------------------------------------
 // Update result
-// ---------------------------------------------------------------------------
 
 export interface FailedUpdate {
   packageIdentity: PackageIdentity;
@@ -216,9 +202,7 @@ export interface UpdateResult {
   executedAt: string;
 }
 
-// ---------------------------------------------------------------------------
 // Evidence record
-// ---------------------------------------------------------------------------
 
 export interface EvidenceRecord {
   evidenceId: string;
@@ -232,9 +216,7 @@ export interface EvidenceRecord {
   metadata: Record<string, unknown>;
 }
 
-// ---------------------------------------------------------------------------
 // Risk finding
-// ---------------------------------------------------------------------------
 
 export interface RiskFinding {
   findingId: string;
@@ -250,9 +232,7 @@ export interface RiskFinding {
   ruleId: string;
 }
 
-// ---------------------------------------------------------------------------
 // CI finding
-// ---------------------------------------------------------------------------
 
 export interface CiFinding {
   findingId: string;
@@ -266,9 +246,7 @@ export interface CiFinding {
   confidence: RiskConfidence;
 }
 
-// ---------------------------------------------------------------------------
 // Review finding
-// ---------------------------------------------------------------------------
 
 export interface ReviewFinding {
   findingId: string;
@@ -284,9 +262,7 @@ export interface ReviewFinding {
   relatedFindingIds: string[];
 }
 
-// ---------------------------------------------------------------------------
 // Policy decision
-// ---------------------------------------------------------------------------
 
 export interface PolicyDecision {
   decision: PolicyDecisionValue;
@@ -297,9 +273,7 @@ export interface PolicyDecision {
   generatedAt: string;
 }
 
-// ---------------------------------------------------------------------------
 // Analysis result
-// ---------------------------------------------------------------------------
 
 export interface AnalysisResult {
   schemaVersion: string;
