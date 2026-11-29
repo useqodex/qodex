@@ -3,6 +3,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { discoverDependencies } from "@qodex/registry";
 import { DependencyGraph } from "@qodex/graph";
 import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
+import { parseJUnitXml } from "@qodex/ci";
+import { readFileSync } from "node:fs";
 import { TOOL_DEFINITIONS } from "./types.js";
 
 const server = new McpServer({ name: "qodex", version: "0.1.0" });
@@ -47,6 +49,16 @@ for (const tool of TOOL_DEFINITIONS) {
         const snapshot = { path: rootPath, digest: "", capturedAt: new Date().toISOString() };
         const result = await engine.analyze(discovery.records, snapshot);
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_ci_analyze") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const junitPaths: string[] = Array.isArray(args?.junitPaths) ? args.junitPaths : [];
+        const runs = junitPaths.map((p) => parseJUnitXml(readFileSync(p, "utf8")));
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { runs } }) }] } as any;
       } catch (e) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }

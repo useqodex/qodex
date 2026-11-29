@@ -10,12 +10,13 @@
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
   "references": [
-    { "path": "../graph" },
+    { "path": "../ci" },
+    { "path": "../domain" },
     { "path": "../graph" },
     { "path": "../intelligence" },
-    { "path": "../risk" },
-    { "path": "../risk" },
+    { "path": "../registry" },
     { "path": "../review" },
+    { "path": "../risk" },
     { "path": "../updates" }
   ],
   "include": ["src/**/*.ts"],

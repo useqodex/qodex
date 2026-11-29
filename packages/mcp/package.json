@@ -17,11 +17,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "@qodex/graph": "0.1.0",
+    "@qodex/ci": "0.1.0",
     "@qodex/domain": "0.1.0",
     "@qodex/graph": "0.1.0",
     "@qodex/intelligence": "0.1.0",
-    "@qodex/risk": "0.1.0",
+    "@qodex/registry": "0.1.0",
+    "@qodex/review": "0.1.0",
     "@qodex/risk": "0.1.0",
     "@qodex/updates": "0.1.0",
     "zod": "^3.23.0"
