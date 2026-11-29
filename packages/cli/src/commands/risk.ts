@@ -1,6 +1,6 @@
 import type { RepositorySnapshot } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
-import { DEFAULT_POLICIES, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
+import { defaultPolicies, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -37,7 +37,7 @@ export async function cmdRisk(
   );
 
   // Evaluate policies
-  const policyEvaluator = new PolicyEvaluator(DEFAULT_POLICIES);
+  const policyEvaluator = new PolicyEvaluator(defaultPolicies);
   const policyResult = policyEvaluator.evaluate(analysisResult.findings);
 
   // Build output

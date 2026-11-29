@@ -11,7 +11,7 @@ import type {
   UpdateType,
 } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
-import { DEFAULT_POLICIES, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
+import { defaultPolicies, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
 import {
   defaultStrategyConfig,
   filterCandidates,
@@ -227,7 +227,7 @@ async function runRisk(
     createRepositorySnapshot(discoveryResult.repository, prInfo),
   );
 
-  const policyEvaluator = new PolicyEvaluator(DEFAULT_POLICIES);
+  const policyEvaluator = new PolicyEvaluator(defaultPolicies);
   const policyResult = policyEvaluator.evaluate(analysisResult.findings);
 
   const output = JSON.stringify({

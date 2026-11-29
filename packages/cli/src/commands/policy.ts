@@ -1,5 +1,5 @@
 import type { PolicyDecision, PolicyDecisionValue, RiskFinding, RiskSeverity } from "@qodex/domain";
-import { DEFAULT_POLICIES, PolicyEvaluator, type RiskPolicy } from "@qodex/risk";
+import { defaultPolicies, PolicyEvaluator, type RiskPolicy } from "@qodex/risk";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -229,7 +229,7 @@ export async function cmdPolicy(
     errors.push("No input file provided. Use --input to load risk findings.");
   }
 
-  let policies = DEFAULT_POLICIES;
+  let policies = defaultPolicies;
   if (options.policiesFile) {
     try {
       policies = await loadCustomPolicies(options.policiesFile);

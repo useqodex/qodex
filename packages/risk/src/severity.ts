@@ -7,7 +7,7 @@ import type { SeverityRating } from "./advisory";
  */
 export type NormalizedSeverity = "critical" | "high" | "moderate" | "low" | "none";
 
-const CVSS_V3_THRESHOLDS = [
+const cvssV3Thresholds = [
   { min: 9.0, max: 10.0, level: "critical" as NormalizedSeverity },
   { min: 7.0, max: 8.9, level: "high" as NormalizedSeverity },
   { min: 4.0, max: 6.9, level: "moderate" as NormalizedSeverity },
@@ -15,7 +15,7 @@ const CVSS_V3_THRESHOLDS = [
   { min: 0.0, max: 0.0, level: "none" as NormalizedSeverity },
 ];
 
-const CVSS_V4_THRESHOLDS = [
+const cvssV4Thresholds = [
   { min: 9.0, max: 10.0, level: "critical" as NormalizedSeverity },
   { min: 7.0, max: 8.9, level: "high" as NormalizedSeverity },
   { min: 4.0, max: 6.9, level: "moderate" as NormalizedSeverity },
@@ -23,14 +23,14 @@ const CVSS_V4_THRESHOLDS = [
   { min: 0.0, max: 0.0, level: "none" as NormalizedSeverity },
 ];
 
-const GITHUB_THRESHOLDS = {
+const githubThresholds = {
   CRITICAL: "critical",
   HIGH: "high",
   MODERATE: "moderate",
   LOW: "low",
 } as const;
 
-const NVD_THRESHOLDS = {
+const nvdThresholds = {
   CRITICAL: "critical",
   HIGH: "high",
   MEDIUM: "moderate",
@@ -62,7 +62,7 @@ function normalizeSingle(rating: SeverityRating): NormalizedSeverity {
   // CVSS v3.x
   if (system === "CVSS_V3" || system === "CVSS_V3.1" || system.startsWith("CVSS_V3")) {
     if (rating.score !== undefined) {
-      return lookupThreshold(rating.score, CVSS_V3_THRESHOLDS);
+      return lookupThreshold(rating.score, cvssV3Thresholds);
     }
     if (rating.label) {
       return normalizeLabel(rating.label);
@@ -72,7 +72,7 @@ function normalizeSingle(rating: SeverityRating): NormalizedSeverity {
   // CVSS v4.x
   if (system === "CVSS_V4" || system === "CVSS_V4.0" || system.startsWith("CVSS_V4")) {
     if (rating.score !== undefined) {
-      return lookupThreshold(rating.score, CVSS_V4_THRESHOLDS);
+      return lookupThreshold(rating.score, cvssV4Thresholds);
     }
     if (rating.label) {
       return normalizeLabel(rating.label);
@@ -82,14 +82,14 @@ function normalizeSingle(rating: SeverityRating): NormalizedSeverity {
   // GitHub severity
   if (system === "GITHUB" || system === "GITHUB_SECURITY_ADVISORY") {
     if (rating.label) {
-      return GITHUB_THRESHOLDS[rating.label as keyof typeof GITHUB_THRESHOLDS] ?? "none";
+      return githubThresholds[rating.label as keyof typeof githubThresholds] ?? "none";
     }
   }
 
   // NVD severity
   if (system === "NVD" || system === "NVD_CVSS_V3" || system === "NVD_CVSS_V2") {
     if (rating.label) {
-      return NVD_THRESHOLDS[rating.label as keyof typeof NVD_THRESHOLDS] ?? "none";
+      return nvdThresholds[rating.label as keyof typeof nvdThresholds] ?? "none";
     }
   }
 
@@ -100,7 +100,7 @@ function normalizeSingle(rating: SeverityRating): NormalizedSeverity {
 
   // Fallback to score if available
   if (rating.score !== undefined) {
-    return lookupThreshold(rating.score, CVSS_V3_THRESHOLDS);
+    return lookupThreshold(rating.score, cvssV3Thresholds);
   }
 
   return "none";
@@ -206,10 +206,13 @@ export interface ChangelogFetcher {
  */
 export class GitHubChangelogFetcher implements ChangelogFetcher {
   async fetch(
-    _packageName: string,
-    _version: string,
-    _ecosystem: string,
+    packageName: string,
+    version: string,
+    ecosystem: string,
   ): Promise<ChangelogMetadata | null> {
+    void packageName;
+    void version;
+    void ecosystem;
     // This would fetch from GitHub releases API
     // For now, return null as we don't have GitHub token configured
     return null;
@@ -330,11 +333,12 @@ function inferSeverity(description: string): NormalizedSeverity {
  */
 export async function detectBreakingChanges(
   packageName: string,
-  _fromVersion: string,
+  fromVersion: string,
   toVersion: string,
   ecosystem: string,
   fetcher: ChangelogFetcher,
 ): Promise<BreakingChangeSignal[]> {
+  void fromVersion;
   const signals: BreakingChangeSignal[] = [];
 
   // Fetch changelogs for versions in range

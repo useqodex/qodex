@@ -12,7 +12,7 @@ import type {
 } from "./advisory";
 import { AdvisoryError } from "./advisory";
 
-const OSV_API_BASE = "https://api.osv.dev/v1";
+const osvApiBase = "https://api.osv.dev/v1";
 
 interface OsvResponse {
   vulns?: OsvVulnerability[];
@@ -38,7 +38,7 @@ interface OsvAffected {
   };
   ranges?: OsvRange[];
   versions?: string[];
-  ecosystem_specific?: {
+  ecosystemSpecific?: {
     severity?: string;
   };
 }
@@ -51,7 +51,7 @@ interface OsvRange {
 interface OsvEvent {
   introduced?: string;
   fixed?: string;
-  last_affected?: string;
+  lastAffected?: string;
   limit?: string;
 }
 
@@ -89,7 +89,7 @@ export class OsvProvider implements AdvisoryProvider {
   private baseUrl: string;
   private cache: Map<string, Advisory[]> = new Map();
 
-  constructor(baseUrl = OSV_API_BASE) {
+  constructor(baseUrl = osvApiBase) {
     this.baseUrl = baseUrl;
   }
 
@@ -263,8 +263,8 @@ export class OsvProvider implements AdvisoryProvider {
           if (event.fixed) {
             rangeStr += `<${event.fixed} `;
           }
-          if (event.last_affected) {
-            rangeStr += `<=${event.last_affected} `;
+          if (event.lastAffected) {
+            rangeStr += `<=${event.lastAffected} `;
           }
         }
 

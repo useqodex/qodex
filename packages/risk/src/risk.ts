@@ -212,8 +212,9 @@ export class RiskEngine {
     advisory: Advisory,
     identity: PackageIdentity,
     currentVersion: string | undefined,
-    _repositorySnapshot: RepositorySnapshot,
+    repositorySnapshot: RepositorySnapshot,
   ): RiskFinding | null {
+    void repositorySnapshot;
     if (!currentVersion) return null;
 
     // Check if current version is affected
@@ -402,7 +403,8 @@ export class RiskEngine {
     return `Review ${advisory.id} affecting ${advisory.packageName}@${currentVersion}. No fixed version available; consider alternative packages or mitigations.`;
   }
 
-  private calculateScore(severity: RiskSeverity, _advisory: Advisory): number {
+  private calculateScore(severity: RiskSeverity, advisory: Advisory): number {
+    void advisory;
     const baseScores: Record<RiskSeverity, number> = {
       "very-low": 10,
       low: 30,
@@ -414,18 +416,22 @@ export class RiskEngine {
   }
 
   private checkDeprecated(
-    _records: DependencyRecord[],
-    _repositorySnapshot: RepositorySnapshot,
+    records: DependencyRecord[],
+    repositorySnapshot: RepositorySnapshot,
   ): RiskFinding | null {
+    void records;
+    void repositorySnapshot;
     // In a real implementation, this would check registry metadata for deprecation
     // For now, return null as we don't have deprecation data in DependencyRecord
     return null;
   }
 
   private checkVersionAge(
-    _records: DependencyRecord[],
-    _repositorySnapshot: RepositorySnapshot,
+    records: DependencyRecord[],
+    repositorySnapshot: RepositorySnapshot,
   ): RiskFinding | null {
+    void records;
+    void repositorySnapshot;
     // In a real implementation, this would check release dates
     // For now, return null
     return null;

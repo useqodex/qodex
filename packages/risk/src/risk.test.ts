@@ -6,8 +6,8 @@ import type { SeverityRating } from "./advisory";
 import { OsvProvider } from "./osv";
 import type { RiskPolicy } from "./policies";
 import {
-  DEFAULT_POLICIES,
   DeprecatedPackageAnalyzer,
+  defaultPolicies,
   MemoryAdvisoryCache,
   PolicyEvaluator,
   UnmaintainedPackageAnalyzer,
@@ -266,7 +266,7 @@ describe("PolicyEvaluator", () => {
   });
 
   it("should match findings against policies", () => {
-    const evaluator = new PolicyEvaluator(DEFAULT_POLICIES);
+    const evaluator = new PolicyEvaluator(defaultPolicies);
     const findings = [mockFinding({ severity: "critical" })];
 
     const result = evaluator.evaluate(findings);
@@ -275,7 +275,7 @@ describe("PolicyEvaluator", () => {
   });
 
   it("should not match findings below policy severity", () => {
-    const evaluator = new PolicyEvaluator(DEFAULT_POLICIES);
+    const evaluator = new PolicyEvaluator(defaultPolicies);
     const findings = [mockFinding({ severity: "low" })];
 
     const result = evaluator.evaluate(findings);

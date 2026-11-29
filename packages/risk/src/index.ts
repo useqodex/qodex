@@ -28,9 +28,9 @@ export type {
   UnmaintainedCheckResult,
 } from "./policies";
 export {
-  DEFAULT_POLICIES,
   DeprecatedPackageAnalyzer,
   defaultEnhancedRiskConfig,
+  defaultPolicies,
   EnhancedRiskEngine,
   FileAdvisoryCache,
   MemoryAdvisoryCache,

@@ -32,7 +32,7 @@ export interface RiskPolicy {
 /**
  * Default risk policies.
  */
-export const DEFAULT_POLICIES: RiskPolicy[] = [
+export const defaultPolicies: RiskPolicy[] = [
   {
     id: "critical-vulns",
     name: "Critical Vulnerabilities",
@@ -73,7 +73,7 @@ export const DEFAULT_POLICIES: RiskPolicy[] = [
 export class PolicyEvaluator {
   private policies: RiskPolicy[];
 
-  constructor(policies: RiskPolicy[] = DEFAULT_POLICIES) {
+  constructor(policies: RiskPolicy[] = defaultPolicies) {
     this.policies = policies;
   }
 
@@ -473,7 +473,7 @@ export interface EnhancedRiskConfig extends RiskConfig {
 export function defaultEnhancedRiskConfig(): EnhancedRiskConfig {
   return {
     ...defaultRiskConfig(),
-    policies: DEFAULT_POLICIES,
+    policies: defaultPolicies,
     deprecatedAnalyzer: new DeprecatedPackageAnalyzer(),
     unmaintainedAnalyzer: new UnmaintainedPackageAnalyzer(),
     cache: new MemoryAdvisoryCache(),
@@ -498,12 +498,13 @@ export class EnhancedRiskEngine {
   async analyzeWithPolicies(
     records: DependencyRecord[],
     repositorySnapshot: string,
-    _repositorySnapshotData: unknown, // RepositorySnapshot
+    repositorySnapshotData: unknown, // RepositorySnapshot
   ): Promise<{
     baseResult: RiskAnalysisResult;
     policyResult: PolicyEvaluationResult;
     allFindings: RiskFinding[];
   }> {
+    void repositorySnapshotData;
     // This would call the base risk engine
     // For now, return a placeholder structure
     const baseResult: RiskAnalysisResult = {
