@@ -1,0 +1,281 @@
+// Execution backends for all supported ecosystems
+
+export * as go from "./go.js";
+export * as java from "./java.js";
+export * as pnpm from "./pnpm.js";
+export * as python from "./python.js";
+export * as rust from "./rust.js";
+export * as yarn from "./yarn.js";
+
+export type ExecutionBackend = "npm" | "pnpm" | "yarn" | "bun" | "python" | "rust" | "go" | "java";
+
+export interface BackendExecutionOptions {
+  workingDirectory: string;
+  dryRun?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ExecutionResult {
+  success: boolean;
+  command: string[];
+  output: string;
+  error?: string;
+}
+
+/**
+ * Executes an update using the appropriate backend for the given entry.
+ */
+export async function executeUpdate(
+  entry: {
+    executionBackend: ExecutionBackend;
+    packageIdentity: { name: string };
+    toVersion: string;
+  },
+  options: BackendExecutionOptions,
+): Promise<ExecutionResult> {
+  switch (entry.executionBackend) {
+    case "pnpm": {
+      const { executePnpmUpdate } = await import("./pnpm");
+      return executePnpmUpdate(entry as any, options);
+    }
+    case "yarn": {
+      const { executeYarnUpdate } = await import("./yarn");
+      return executeYarnUpdate(entry as any, options);
+    }
+    case "python": {
+      const { executePythonUpdate } = await import("./python");
+      return executePythonUpdate(entry as any, options);
+    }
+    case "rust": {
+      const { executeCargoUpdate } = await import("./rust");
+      return executeCargoUpdate(entry as any, options);
+    }
+    case "go": {
+      const { executeGoUpdate } = await import("./go");
+      return executeGoUpdate(entry as any, options);
+    }
+    case "java": {
+      const { executeJavaUpdate } = await import("./java");
+      return executeJavaUpdate(entry as any, options);
+    }
+    default:
+      // Fallback to npm-style execution
+      return executeNpmUpdate(entry, options);
+  }
+}
+
+/**
+ * Executes batch updates using the appropriate backend.
+ */
+export async function executeBatchUpdate(
+  entries: Array<{
+    executionBackend: ExecutionBackend;
+    packageIdentity: { name: string };
+    toVersion: string;
+  }>,
+  options: BackendExecutionOptions,
+): Promise<ExecutionResult[]> {
+  if (entries.length === 0) return [];
+
+  // Group by backend
+  const byBackend = new Map<ExecutionBackend, typeof entries>();
+  for (const entry of entries) {
+    const existing = byBackend.get(entry.executionBackend);
+    if (existing) {
+      existing.push(entry);
+    } else {
+      byBackend.set(entry.executionBackend, [entry]);
+    }
+  }
+
+  const results: ExecutionResult[] = [];
+
+  for (const [backend, backendEntries] of byBackend) {
+    let backendResults: ExecutionResult[];
+
+    switch (backend) {
+      case "pnpm": {
+        const { executePnpmBatchUpdate } = await import("./pnpm");
+        backendResults = await executePnpmBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      case "yarn": {
+        const { executeYarnBatchUpdate } = await import("./yarn");
+        backendResults = await executeYarnBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      case "python": {
+        const { executePythonBatchUpdate } = await import("./python");
+        backendResults = await executePythonBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      case "rust": {
+        const { executeCargoBatchUpdate } = await import("./rust");
+        backendResults = await executeCargoBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      case "go": {
+        const { executeGoBatchUpdate } = await import("./go");
+        backendResults = await executeGoBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      case "java": {
+        const { executeJavaBatchUpdate } = await import("./java");
+        backendResults = await executeJavaBatchUpdate(backendEntries as any, options);
+        break;
+      }
+      default:
+        // Execute individually for npm/bun
+        backendResults = [];
+        for (const entry of backendEntries) {
+          backendResults.push(await executeNpmUpdate(entry, options));
+        }
+        break;
+    }
+
+    results.push(...backendResults);
+  }
+
+  return results;
+}
+
+/**
+ * Executes install/regenerate lockfile using the appropriate backend.
+ */
+export async function executeInstall(
+  backend: ExecutionBackend,
+  options: BackendExecutionOptions,
+): Promise<ExecutionResult> {
+  switch (backend) {
+    case "pnpm": {
+      const { executePnpmInstall } = await import("./pnpm");
+      return executePnpmInstall(options);
+    }
+    case "yarn": {
+      const { executeYarnInstall } = await import("./yarn");
+      return executeYarnInstall(options);
+    }
+    case "python": {
+      const { executePythonInstall } = await import("./python");
+      return executePythonInstall(options);
+    }
+    case "rust": {
+      const { executeCargoInstall } = await import("./rust");
+      return executeCargoInstall(options);
+    }
+    case "go": {
+      const { executeGoModTidy } = await import("./go");
+      return executeGoModTidy(options);
+    }
+    case "java": {
+      const { executeMavenInstall, executeGradleInstall, detectJavaBuildTool } = await import(
+        "./java"
+      );
+      const buildTool = await detectJavaBuildTool(options.workingDirectory);
+      return buildTool === "gradle" ? executeGradleInstall(options) : executeMavenInstall(options);
+    }
+    default:
+      return executeNpmInstall(options);
+  }
+}
+
+/**
+ * Detects the execution backend from the repository.
+ */
+export async function detectExecutionBackend(workingDirectory: string): Promise<ExecutionBackend> {
+  // Check for lockfiles in order of preference
+  if (await fileExists(workingDirectory, "pnpm-lock.yaml")) return "pnpm";
+  if (await fileExists(workingDirectory, "yarn.lock")) return "yarn";
+  if (await fileExists(workingDirectory, "package-lock.json")) return "npm";
+  if (await fileExists(workingDirectory, "bun.lockb")) return "bun";
+  if (
+    (await fileExists(workingDirectory, "poetry.lock")) ||
+    (await fileExists(workingDirectory, "pdm.lock"))
+  )
+    return "python";
+  if (await fileExists(workingDirectory, "Cargo.lock")) return "rust";
+  if (await fileExists(workingDirectory, "go.sum")) return "go";
+  if (
+    (await fileExists(workingDirectory, "gradle.lockfile")) ||
+    (await fileExists(workingDirectory, "dependencies.lock")) ||
+    (await fileExists(workingDirectory, "pom.xml")) ||
+    (await fileExists(workingDirectory, "build.gradle")) ||
+    (await fileExists(workingDirectory, "build.gradle.kts"))
+  )
+    return "java";
+
+  return "npm"; // default
+}
+
+async function executeNpmUpdate(
+  entry: { packageIdentity: { name: string }; toVersion: string },
+  options: BackendExecutionOptions,
+): Promise<ExecutionResult> {
+  const versionSpec = `${entry.packageIdentity.name}@${entry.toVersion}`;
+  const command = ["npm", "install", versionSpec];
+
+  if (options.dryRun) {
+    return { success: true, command, output: `[dry-run] Would execute: ${command.join(" ")}` };
+  }
+
+  return executeCommand(command, options.workingDirectory);
+}
+
+async function executeNpmInstall(options: BackendExecutionOptions): Promise<ExecutionResult> {
+  const command = ["npm", "install"];
+
+  if (options.dryRun) {
+    return { success: true, command, output: `[dry-run] Would execute: ${command.join(" ")}` };
+  }
+
+  return executeCommand(command, options.workingDirectory);
+}
+
+async function fileExists(dir: string, file: string): Promise<boolean> {
+  try {
+    const stat = await import("node:fs/promises").then((fs) => fs.stat(`${dir}/${file}`));
+    return stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function executeCommand(
+  command: string[],
+  workingDirectory: string,
+): Promise<ExecutionResult> {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const execFileAsync = promisify(execFile);
+
+  const cmd = command[0];
+  const args = command.slice(1);
+  if (!cmd) {
+    return {
+      success: false,
+      command,
+      output: "",
+      error: "Empty command",
+    } as ExecutionResult;
+  }
+
+  try {
+    const { stdout, stderr } = await execFileAsync(cmd, args, {
+      cwd: workingDirectory,
+      shell: process.platform === "win32",
+    });
+    return {
+      success: true,
+      command,
+      output: stdout,
+      error: stderr || undefined,
+    } as ExecutionResult;
+  } catch (err: any) {
+    return {
+      success: false,
+      command,
+      output: err.stdout || "",
+      error: err.stderr || err.message,
+    } as ExecutionResult;
+  }
+}

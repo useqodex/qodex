@@ -1,4 +1,6 @@
 import type { DependencyRecord, PackageIdentity } from "@qodex/domain";
+import { discoverPnpmDependencies } from "./ecosystems/pnpm";
+import { discoverYarnDependencies } from "./ecosystems/yarn";
 import { discoverLockfile, lockfileToDependencyRecords } from "./lockfile";
 import { discoverManifests, manifestToDependencyRecords } from "./manifest";
 import { detectWorkspaces, findRepositoryRoot } from "./repository";
@@ -12,7 +14,12 @@ export interface DiscoveryResult {
     path: string;
     packageJsonPath: string;
     packageLockPath: string | undefined;
+    pnpmLockPath: string | undefined;
+    yarnLockPath: string | undefined;
     hasLockfile: boolean;
+    hasPnpmLockfile: boolean;
+    hasYarnLockfile: boolean;
+    detectedEcosystem: "npm" | "pnpm" | "yarn" | "unknown";
     workspaces: { enabled: boolean; patterns: string[] };
   };
   identities: PackageIdentity[];
@@ -21,7 +28,8 @@ export interface DiscoveryResult {
 }
 
 /**
- * Discovers all npm dependencies in the repository rooted at `startPath`.
+ * Discovers all dependencies in the repository rooted at `startPath`.
+ * Automatically detects the ecosystem (npm, pnpm, yarn) based on lockfile presence.
  *
  * Pipeline:
  *   1. Find repository root (package.json).
@@ -32,11 +40,6 @@ export interface DiscoveryResult {
  *   6. Generate package identities.
  */
 export function discoverDependencies(options: DiscoveryOptions): DiscoveryResult {
-  const errors: string[] = [];
-  const records: DependencyRecord[] = [];
-  const identities: PackageIdentity[] = [];
-  const seenCanonicalIds = new Set<string>();
-
   // 1. Find repository root.
   const root = findRepositoryRoot(options.startPath);
   if (!root) {
@@ -45,7 +48,12 @@ export function discoverDependencies(options: DiscoveryOptions): DiscoveryResult
         path: options.startPath,
         packageJsonPath: "",
         packageLockPath: undefined,
+        pnpmLockPath: undefined,
+        yarnLockPath: undefined,
         hasLockfile: false,
+        hasPnpmLockfile: false,
+        hasYarnLockfile: false,
+        detectedEcosystem: "unknown",
         workspaces: { enabled: false, patterns: [] },
       },
       identities: [],
@@ -57,16 +65,51 @@ export function discoverDependencies(options: DiscoveryOptions): DiscoveryResult
   // 2. Detect workspaces.
   const workspaces = detectWorkspaces(root.path);
 
-  // 3. Discover and parse manifests.
+  // 3. Delegate to ecosystem-specific discovery.
+  if (root.detectedEcosystem === "pnpm" && root.hasPnpmLockfile) {
+    const pnpmResult = discoverPnpmDependencies({ startPath: root.path });
+    return {
+      ...pnpmResult,
+      repository: {
+        ...pnpmResult.repository,
+        packageLockPath: root.packageLockPath,
+        yarnLockPath: root.yarnLockPath,
+        hasYarnLockfile: root.hasYarnLockfile,
+        workspaces,
+      },
+    };
+  }
+
+  if (root.detectedEcosystem === "yarn" && root.hasYarnLockfile) {
+    const yarnResult = discoverYarnDependencies({ startPath: root.path });
+    return {
+      ...yarnResult,
+      repository: {
+        ...yarnResult.repository,
+        packageLockPath: root.packageLockPath,
+        pnpmLockPath: root.pnpmLockPath,
+        hasPnpmLockfile: root.hasPnpmLockfile,
+        workspaces,
+      },
+    };
+  }
+
+  // Default to npm discovery.
+  const errors: string[] = [];
+  const records: DependencyRecord[] = [];
+  const identities: PackageIdentity[] = [];
+  const seenCanonicalIds = new Set<string>();
+
+  // 4. Discover and parse manifests.
   const manifests = discoverManifests(root.path, workspaces.patterns);
 
-  // 4. Discover and parse lockfile.
+  // 5. Discover and parse lockfile.
   const lockfile = root.hasLockfile ? discoverLockfile(root.path) : undefined;
 
   // Collect existing package names from manifest records to avoid duplicates.
   const manifestNames = new Set<string>();
 
-  // 5. Build dependency records from manifests.
+  // 6. Build dependency records from manifests.
   for (const manifest of manifests) {
     const { records: manifestRecords, errors: manifestErrors } = manifestToDependencyRecords(
       manifest,
@@ -86,7 +129,7 @@ export function discoverDependencies(options: DiscoveryOptions): DiscoveryResult
     }
   }
 
-  // 6. Build dependency records from lockfile (transitive deps).
+  // 7. Build dependency records from lockfile (transitive deps).
   if (lockfile) {
     const { records: lockfileRecords, errors: lockfileErrors } = lockfileToDependencyRecords(
       lockfile,
@@ -111,7 +154,12 @@ export function discoverDependencies(options: DiscoveryOptions): DiscoveryResult
       path: root.path,
       packageJsonPath: root.packageJsonPath,
       packageLockPath: root.packageLockPath,
+      pnpmLockPath: root.pnpmLockPath,
+      yarnLockPath: root.yarnLockPath,
       hasLockfile: root.hasLockfile,
+      hasPnpmLockfile: root.hasPnpmLockfile,
+      hasYarnLockfile: root.hasYarnLockfile,
+      detectedEcosystem: root.detectedEcosystem,
       workspaces,
     },
     identities,

@@ -1,0 +1,187 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { DependencyRecord, DependencyType, PackageIdentity } from "@qodex/domain";
+
+export interface PnpmManifestParseError {
+  file: string;
+  message: string;
+}
+
+export interface ParsedPnpmManifest {
+  file: string;
+  name: string | undefined;
+  version: string | undefined;
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+  optionalDependencies: Record<string, string>;
+  peerDependencies: Record<string, string>;
+  bundledDependencies: string[] | undefined;
+  errors: PnpmManifestParseError[];
+}
+
+/**
+ * Discovers package.json files under the repository root for pnpm.
+ * Returns the root manifest and any workspace manifests found.
+ */
+export function discoverPnpmManifests(
+  rootPath: string,
+  workspacePatterns: string[],
+): ParsedPnpmManifest[] {
+  const manifests: ParsedPnpmManifest[] = [];
+
+  // Always parse the root manifest first.
+  const rootManifest = parsePnpmManifest(path.join(rootPath, "package.json"));
+  if (rootManifest) {
+    manifests.push(rootManifest);
+  }
+
+  // Parse workspace manifests.
+  for (const pattern of workspacePatterns) {
+    const matched = matchWorkspacePatterns(rootPath, pattern);
+    for (const filePath of matched) {
+      const parsed = parsePnpmManifest(filePath);
+      if (parsed) {
+        manifests.push(parsed);
+      }
+    }
+  }
+
+  return manifests;
+}
+
+function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
+  const results: string[] = [];
+  const globRoot = path.join(rootPath, pattern.replace(/\*.*/, ""));
+  try {
+    const entries = fs.readdirSync(globRoot, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const candidate = path.join(globRoot, entry.name, "package.json");
+        if (fs.existsSync(candidate)) {
+          results.push(candidate);
+        }
+      }
+    }
+  } catch {
+    // Directory doesn't exist or isn't readable; skip.
+  }
+  return results;
+}
+
+/**
+ * Parses a single package.json file for pnpm.
+ * Returns undefined if the file cannot be read.
+ */
+export function parsePnpmManifest(filePath: string): ParsedPnpmManifest | undefined {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch {
+    return undefined;
+  }
+
+  const errors: PnpmManifestParseError[] = [];
+  let parsed: Record<string, unknown>;
+
+  try {
+    parsed = JSON.parse(raw) as Record<string, unknown>;
+  } catch (error) {
+    errors.push({
+      file: filePath,
+      message: error instanceof Error ? error.message : "Invalid JSON",
+    });
+    return {
+      file: filePath,
+      name: undefined,
+      version: undefined,
+      dependencies: {},
+      devDependencies: {},
+      optionalDependencies: {},
+      peerDependencies: {},
+      bundledDependencies: undefined,
+      errors,
+    };
+  }
+
+  const getRecord = (key: string): Record<string, string> => {
+    const value = parsed[key];
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return {};
+    }
+    const record: Record<string, string> = {};
+    for (const [depName, depValue] of Object.entries(value)) {
+      if (typeof depValue === "string") {
+        record[depName] = depValue;
+      }
+    }
+    return record;
+  };
+
+  const bundled = parsed.bundledDependencies;
+  const bundledDependencies: string[] | undefined = Array.isArray(bundled)
+    ? bundled.filter((item): item is string => typeof item === "string")
+    : undefined;
+
+  return {
+    file: filePath,
+    name: typeof parsed.name === "string" ? parsed.name : undefined,
+    version: typeof parsed.version === "string" ? parsed.version : undefined,
+    dependencies: getRecord("dependencies"),
+    devDependencies: getRecord("devDependencies"),
+    optionalDependencies: getRecord("optionalDependencies"),
+    peerDependencies: getRecord("peerDependencies"),
+    bundledDependencies,
+    errors,
+  };
+}
+
+/**
+ * Converts a parsed pnpm manifest into DependencyRecord entries.
+ * Each dependency declared in the manifest becomes one record.
+ */
+export function pnpmManifestToDependencyRecords(
+  parsed: ParsedPnpmManifest,
+  sourceManifest: string,
+): { records: DependencyRecord[]; errors: string[] } {
+  const records: DependencyRecord[] = [];
+  const errors: string[] = [];
+
+  if (parsed.errors.length > 0) {
+    errors.push(...parsed.errors.map((e) => `${parsed.file}: ${e.message}`));
+  }
+
+  const addRecords = (
+    deps: Record<string, string>,
+    dependencyType: DependencyType,
+    direct: boolean,
+  ): void => {
+    for (const [name, requestedRange] of Object.entries(deps)) {
+      const identity: PackageIdentity = {
+        ecosystem: "pnpm",
+        registry: "https://registry.npmjs.org",
+        namespace: undefined,
+        name,
+        source: "manifest",
+        canonicalId: `pnpm:${name}`,
+      };
+      records.push({
+        identity,
+        currentVersion: undefined,
+        requestedRange,
+        resolvedVersion: undefined,
+        dependencyType,
+        direct,
+        workspace: false,
+        sourceManifest,
+        sourceLockfile: undefined,
+      });
+    }
+  };
+
+  addRecords(parsed.dependencies, "direct", true);
+  addRecords(parsed.devDependencies, "development", true);
+  addRecords(parsed.optionalDependencies, "optional", true);
+  addRecords(parsed.peerDependencies, "peer", true);
+
+  return { records, errors };
+}

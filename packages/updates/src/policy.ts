@@ -6,8 +6,12 @@ export interface PolicyInput {
 }
 
 export function evaluatePolicy(input: PolicyInput): PolicyDecision {
-  const secHigh = (input.securityFindings ?? []).filter((f) => f.severity === "high" || f.severity === "critical");
-  const riskHigh = (input.riskFindings ?? []).filter((f) => f.severity === "high" || f.severity === "critical");
+  const secHigh = (input.securityFindings ?? []).filter(
+    (f) => f.severity === "high" || f.severity === "critical",
+  );
+  const riskHigh = (input.riskFindings ?? []).filter(
+    (f) => f.severity === "high" || f.severity === "critical",
+  );
   if (secHigh.length > 0) {
     return {
       decision: "BLOCK",

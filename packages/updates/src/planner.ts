@@ -3,12 +3,38 @@
 import type {
   Conflict,
   Exclusion,
+  PackageIdentity,
   RepositorySnapshot,
   UpdateCandidate,
   UpdateEntry,
   UpdateGroup,
   UpdatePlan,
 } from "@qodex/domain";
+
+/**
+ * Maps ecosystem to execution backend.
+ */
+function getExecutionBackend(
+  ecosystem: PackageIdentity["ecosystem"],
+): UpdateEntry["executionBackend"] {
+  switch (ecosystem) {
+    case "pnpm":
+      return "pnpm";
+    case "yarn":
+      return "yarn";
+    case "python":
+      return "python";
+    case "rust":
+      return "rust";
+    case "go":
+      return "go";
+    case "java":
+      return "java";
+    default:
+      return "npm";
+  }
+}
+
 /**
  * Generates an immutable UpdatePlan from filtered candidates.
  * Each candidate becomes an UpdateEntry; conflicts and exclusions are tracked.
@@ -50,12 +76,15 @@ export function generateUpdatePlan(
     const requiresApproval =
       candidate.updateType === "major" || candidate.updateType === "security";
 
+    // Determine execution backend from package ecosystem
+    const executionBackend = getExecutionBackend(packageIdentity.ecosystem);
+
     entries.push({
       packageIdentity,
       fromVersion: currentVersion,
       toVersion: targetVersion,
       updateType,
-      executionBackend: "npm",
+      executionBackend,
       evidence: [],
       riskReferences: [],
       requiresApproval,

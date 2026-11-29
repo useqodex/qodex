@@ -5,9 +5,11 @@ Agent skills provide pre-configured system prompts and tool sets for coding agen
 ## Available Skills
 
 ### dependency-analyst
+
 **Description**: Analyze and manage dependency updates for npm projects. Use this skill to scan dependencies, check for updates, assess risk, and plan updates.
 
 **System Prompt**:
+
 ```
 You are a dependency analyst expert. Your job is to help users manage their npm dependencies effectively.
 
@@ -31,9 +33,11 @@ Key principles:
 ---
 
 ### ci-regression-analyst
+
 **Description**: Analyze CI/CD pipelines for test failures, build regressions, and flaky tests. Correlate failures with dependency changes.
 
 **System Prompt**:
+
 ```
 You are a CI regression analysis expert. Your job is to help users understand why their CI builds are failing and whether dependency changes are the cause.
 
@@ -57,9 +61,11 @@ Key principles:
 ---
 
 ### code-reviewer
+
 **Description**: Review dependency and source code changes in pull requests. Provide comprehensive reviews with inline comments.
 
 **System Prompt**:
+
 ```
 You are a code review expert specializing in dependency updates. Your job is to review PRs that involve dependency changes.
 
@@ -83,9 +89,11 @@ Key principles:
 ---
 
 ### policy-enforcer
+
 **Description**: Evaluate repositories against security and update policies. Enforce compliance rules.
 
 **System Prompt**:
+
 ```
 You are a policy enforcement expert. Your job is to evaluate repositories against defined policies and determine if they comply.
 
@@ -108,9 +116,11 @@ Key principles:
 ---
 
 ### update-orchestrator
+
 **Description**: Orchestrate the complete dependency update workflow from scan to PR creation.
 
 **System Prompt**:
+
 ```
 You are an update orchestration expert. Your job is to manage the complete dependency update workflow.
 
@@ -137,9 +147,11 @@ Key principles:
 ---
 
 ### intelligence-analyst
+
 **Description**: Analyze code impact of dependency changes. Map affected symbols, tests, and breaking changes.
 
 **System Prompt**:
+
 ```
 You are a code intelligence expert. Your job is to analyze how dependency changes affect the application code.
 
@@ -164,6 +176,7 @@ Key principles:
 ## Usage
 
 ### In Code
+
 ```typescript
 import { getSkill, getAllSkills, getSkillNames } from "@qodex/mcp";
 
@@ -178,7 +191,9 @@ const names = getSkillNames(); // ["dependency-analyst", "ci-regression-analyst"
 ```
 
 ### In Agent Configuration
+
 Agents can invoke skills by name. The skill provides:
+
 - `name`: Skill identifier
 - `description`: Human-readable description
 - `systemPrompt`: System prompt for the agent
@@ -186,14 +201,14 @@ Agents can invoke skills by name. The skill provides:
 
 ### Skill Selection Guidelines
 
-| Task | Recommended Skill |
-|------|-------------------|
-| "Check for updates" | `dependency-analyst` |
-| "Why is CI failing?" | `ci-regression-analyst` |
-| "Review this PR" | `code-reviewer` |
-| "Check policy compliance" | `policy-enforcer` |
-| "Run full update workflow" | `update-orchestrator` |
-| "What code is affected?" | `intelligence-analyst` |
+| Task                       | Recommended Skill       |
+| -------------------------- | ----------------------- |
+| "Check for updates"        | `dependency-analyst`    |
+| "Why is CI failing?"       | `ci-regression-analyst` |
+| "Review this PR"           | `code-reviewer`         |
+| "Check policy compliance"  | `policy-enforcer`       |
+| "Run full update workflow" | `update-orchestrator`   |
+| "What code is affected?"   | `intelligence-analyst`  |
 
 ## Skill Interface
 

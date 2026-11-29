@@ -14,37 +14,38 @@ node packages/mcp/dist/index.js
 
 ## Available Tools
 
-| Tool | Description |
-|------|-------------|
-| `qodex_scan` | Scan repository for dependencies and build dependency graph |
-| `qodex_inspect` | Inspect package metadata from registry |
-| `qodex_graph` | Get dependency graph (JSON, Mermaid, DOT) |
-| `qodex_versions` | Get available version candidates for a package |
-| `qodex_plan_update` | Create update plan with strategy (patch/minor/major/latest) |
-| `qodex_execute_update` | Execute update plan |
-| `qodex_risk_scan` | Scan for security advisories and risk findings |
-| `qodex_ci_analyze` | Analyze CI/CD logs for regressions and failures |
-| `qodex_review` | Review dependency and source changes in a PR |
-| `qodex_policy_evaluate` | Evaluate repository against policies |
-| `qodex_intelligence_scan` | Analyze code impact: breaking changes, test mapping |
-| `qodex_mutation_approval` | Approve or reject update plan execution |
+| Tool                      | Description                                                 |
+| ------------------------- | ----------------------------------------------------------- |
+| `qodex_scan`              | Scan repository for dependencies and build dependency graph |
+| `qodex_inspect`           | Inspect package metadata from registry                      |
+| `qodex_graph`             | Get dependency graph (JSON, Mermaid, DOT)                   |
+| `qodex_versions`          | Get available version candidates for a package              |
+| `qodex_plan_update`       | Create update plan with strategy (patch/minor/major/latest) |
+| `qodex_execute_update`    | Execute update plan                                         |
+| `qodex_risk_scan`         | Scan for security advisories and risk findings              |
+| `qodex_ci_analyze`        | Analyze CI/CD logs for regressions and failures             |
+| `qodex_review`            | Review dependency and source changes in a PR                |
+| `qodex_policy_evaluate`   | Evaluate repository against policies                        |
+| `qodex_intelligence_scan` | Analyze code impact: breaking changes, test mapping         |
+| `qodex_mutation_approval` | Approve or reject update plan execution                     |
 
 ## Agent Skills
 
 Pre-defined agent skills for coding agents:
 
-| Skill | Description | Tools |
-|-------|-------------|-------|
-| `dependency-analyst` | Analyze and manage dependency updates | scan, inspect, versions, risk_scan, plan_update, mutation_approval |
-| `ci-regression-analyst` | Analyze CI/CD regressions and flaky tests | ci_analyze, scan, risk_scan |
-| `code-reviewer` | Review dependency and source changes | review, scan, risk_scan, ci_analyze, intelligence_scan |
-| `policy-enforcer` | Enforce security and update policies | scan, risk_scan, policy_evaluate |
-| `update-orchestrator` | Orchestrate complete update workflow | scan, versions, risk_scan, plan_update, execute_update, mutation_approval |
-| `intelligence-analyst` | Analyze code impact of dependency changes | intelligence_scan, scan, versions |
+| Skill                   | Description                               | Tools                                                                     |
+| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| `dependency-analyst`    | Analyze and manage dependency updates     | scan, inspect, versions, risk_scan, plan_update, mutation_approval        |
+| `ci-regression-analyst` | Analyze CI/CD regressions and flaky tests | ci_analyze, scan, risk_scan                                               |
+| `code-reviewer`         | Review dependency and source changes      | review, scan, risk_scan, ci_analyze, intelligence_scan                    |
+| `policy-enforcer`       | Enforce security and update policies      | scan, risk_scan, policy_evaluate                                          |
+| `update-orchestrator`   | Orchestrate complete update workflow      | scan, versions, risk_scan, plan_update, execute_update, mutation_approval |
+| `intelligence-analyst`  | Analyze code impact of dependency changes | intelligence_scan, scan, versions                                         |
 
 ## Client Configuration
 
 ### VS Code (`mcp-vscode.json`)
+
 ```json
 {
   "servers": {
@@ -58,6 +59,7 @@ Pre-defined agent skills for coding agents:
 ```
 
 ### Cursor (`mcp-cursor.json`)
+
 ```json
 {
   "mcpServers": {
@@ -71,6 +73,7 @@ Pre-defined agent skills for coding agents:
 ```
 
 ### Generic (`mcp.json`)
+
 ```json
 {
   "mcpServers": {
@@ -84,6 +87,7 @@ Pre-defined agent skills for coding agents:
 ```
 
 ### Local Development (`mcp-dev.json`)
+
 ```json
 {
   "mcpServers": {
@@ -103,7 +107,9 @@ Pre-defined agent skills for coding agents:
 ## Tool Details
 
 ### qodex_scan
+
 Scan a repository for dependencies.
+
 ```typescript
 {
   rootPath: string;
@@ -114,7 +120,9 @@ Scan a repository for dependencies.
 ```
 
 ### qodex_inspect
+
 Inspect package metadata from registry.
+
 ```typescript
 {
   packageName: string;
@@ -123,7 +131,9 @@ Inspect package metadata from registry.
 ```
 
 ### qodex_versions
+
 Get version candidates for a package.
+
 ```typescript
 {
   packageName: string;
@@ -134,7 +144,9 @@ Get version candidates for a package.
 ```
 
 ### qodex_plan_update
+
 Create update plan.
+
 ```typescript
 {
   rootPath: string;
@@ -146,7 +158,9 @@ Create update plan.
 ```
 
 ### qodex_risk_scan
+
 Scan for security advisories.
+
 ```typescript
 {
   rootPath: string;
@@ -156,7 +170,9 @@ Scan for security advisories.
 ```
 
 ### qodex_ci_analyze
+
 Analyze CI/CD logs.
+
 ```typescript
 {
   rootPath: string;
@@ -167,7 +183,9 @@ Analyze CI/CD logs.
 ```
 
 ### qodex_review
+
 Review dependency and source changes.
+
 ```typescript
 {
   rootPath: string;
@@ -180,7 +198,9 @@ Review dependency and source changes.
 ```
 
 ### qodex_intelligence_scan
+
 Analyze code impact of changes.
+
 ```typescript
 {
   rootPath: string;
@@ -190,7 +210,9 @@ Analyze code impact of changes.
 ```
 
 ### qodex_mutation_approval
+
 Approve or reject update execution.
+
 ```typescript
 {
   rootPath: string;

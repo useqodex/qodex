@@ -3,10 +3,14 @@
 import type {
   CiFinding,
   DependencyRecord,
+  FailedUpdate,
+  PackageIdentity,
   RepositorySnapshot,
   RiskFinding,
   RiskSeverity,
+  UpdateEntry,
   UpdatePlan,
+  UpdateResult,
 } from "@qodex/domain";
 import type {
   AffectedSymbol,
@@ -388,20 +392,66 @@ async function handlePlanUpdate(input: BaseHandlerInput): Promise<McpToolResult>
 
 async function handleExecuteUpdate(input: BaseHandlerInput): Promise<McpToolResult> {
   const { executeUpdatePlan } = await import("@qodex/updates");
-  const plan = input.plan as { updates: Array<{ packageName: string; targetVersion: string }> };
-  const result = executeUpdatePlan(plan, { dryRun: false });
+  const planInput = input.plan as {
+    updates: Array<{ packageName: string; targetVersion: string }>;
+  };
+
+  // Convert simplified plan input to full UpdatePlan
+  const now = new Date().toISOString();
+  const plan: UpdatePlan = {
+    planId: `plan-${Date.now()}`,
+    schemaVersion: "1.0.0",
+    engineVersion: "0.1.0",
+    repositorySnapshot: {
+      path: input.rootPath,
+      digest: `sha256:${Date.now().toString(16)}`,
+      capturedAt: now,
+    },
+    policyVersion: undefined,
+    generatedAt: now,
+    updates: planInput.updates.map((u) => ({
+      packageIdentity: {
+        ecosystem: "npm",
+        registry: "https://registry.npmjs.org",
+        namespace: undefined,
+        name: u.packageName,
+        source: "npm",
+        canonicalId: u.packageName,
+      },
+      fromVersion: "",
+      toVersion: u.targetVersion,
+      updateType: "patch",
+      executionBackend: "npm",
+      evidence: [],
+      riskReferences: [],
+      requiresApproval: false,
+    })),
+    groups: [],
+    conflicts: [],
+    exclusions: [],
+    warnings: [],
+    validationRequirements: [],
+  };
+
+  const result: UpdateResult = await executeUpdatePlan(plan, {
+    workingDirectory: input.rootPath,
+    dryRun: false,
+  });
 
   return {
     success: true,
     data: {
-      success: result.executed,
-      updated: result.commands.map((c) => ({
-        packageName: c[2]?.split("@")[0] || "",
-        from: "",
-        to: c[2]?.split("@")[1] || "",
+      success: result.success,
+      updated: result.appliedUpdates.map((u) => ({
+        packageName: u.packageIdentity.name,
+        from: u.fromVersion,
+        to: u.toVersion,
       })),
-      failed: result.errors.map((e) => ({ packageName: "", reason: e })),
-      lockfileRegenerated: false,
+      failed: result.failedUpdates.map((e) => ({
+        packageName: e.packageIdentity.name,
+        reason: e.error,
+      })),
+      lockfileRegenerated: result.lockfileRegenerated,
     },
   };
 }
@@ -786,7 +836,9 @@ async function handleIntelligenceScan(input: BaseHandlerInput): Promise<McpToolR
 
 async function handleMutationApproval(input: BaseHandlerInput): Promise<McpToolResult> {
   const { executeUpdatePlan } = await import("@qodex/updates");
-  const plan = input.plan as { updates: Array<{ packageName: string; targetVersion: string }> };
+  const planInput = input.plan as {
+    updates: Array<{ packageName: string; targetVersion: string }>;
+  };
   const action = input.action as "approve" | "reject";
   const reason = input.reason as string | undefined;
 
@@ -802,19 +854,62 @@ async function handleMutationApproval(input: BaseHandlerInput): Promise<McpToolR
     };
   }
 
-  const result = executeUpdatePlan(plan, { dryRun: false });
+  // Convert simplified plan input to full UpdatePlan
+  const now = new Date().toISOString();
+  const plan: UpdatePlan = {
+    planId: `plan-${Date.now()}`,
+    schemaVersion: "1.0.0",
+    engineVersion: "0.1.0",
+    repositorySnapshot: {
+      path: input.rootPath,
+      digest: `sha256:${Date.now().toString(16)}`,
+      capturedAt: now,
+    },
+    policyVersion: undefined,
+    generatedAt: now,
+    updates: planInput.updates.map((u) => ({
+      packageIdentity: {
+        ecosystem: "npm",
+        registry: "https://registry.npmjs.org",
+        namespace: undefined,
+        name: u.packageName,
+        source: "npm",
+        canonicalId: u.packageName,
+      },
+      fromVersion: "",
+      toVersion: u.targetVersion,
+      updateType: "patch",
+      executionBackend: "npm",
+      evidence: [],
+      riskReferences: [],
+      requiresApproval: false,
+    })),
+    groups: [],
+    conflicts: [],
+    exclusions: [],
+    warnings: [],
+    validationRequirements: [],
+  };
+
+  const result: UpdateResult = await executeUpdatePlan(plan, {
+    workingDirectory: input.rootPath,
+    dryRun: false,
+  });
 
   return {
     success: true,
     data: {
       approved: true,
-      executed: result.commands.map((c) => ({
-        packageName: c[2]?.split("@")[0] || "",
-        from: "",
-        to: c[2]?.split("@")[1] || "",
+      executed: result.appliedUpdates.map((u) => ({
+        packageName: u.packageIdentity.name,
+        from: u.fromVersion,
+        to: u.toVersion,
       })),
-      failed: result.errors.map((e) => ({ packageName: "", reason: e })),
-      lockfileRegenerated: false,
+      failed: result.failedUpdates.map((e) => ({
+        packageName: e.packageIdentity.name,
+        reason: e.error,
+      })),
+      lockfileRegenerated: result.lockfileRegenerated,
     },
   };
 }

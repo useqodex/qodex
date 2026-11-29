@@ -1,16 +1,13 @@
 // NPM Registry Client Implementation
 
-import {
-  RegistryError,
-} from "./registry.js";
 import type {
-  RegistryClient,
-  PackageMetadataResponse,
-  ReleaseMetadataResponse,
   DistributionTagMap,
+  PackageMetadataResponse,
+  RegistryClient,
   RegistryRequestOptions,
-  RegistryErrorCode,
+  ReleaseMetadataResponse,
 } from "./registry.js";
+import { RegistryError } from "./registry.js";
 
 export class NpmRegistryClient implements RegistryClient {
   readonly registryId = "npmjs";
@@ -79,13 +76,19 @@ export class NpmRegistryClient implements RegistryClient {
     if (!versionData) {
       return undefined;
     }
-    return {
+    const vd = versionData as Record<string, unknown>;
+    const result: ReleaseMetadataResponse = {
       name: metadata.name,
       version,
-      deprecated: (versionData as any).deprecated ?? undefined,
-      description: (versionData as any).description ?? undefined,
       time: metadata.time[version] ?? "",
     };
+    if (typeof vd.deprecated === "string" || typeof vd.deprecated === "boolean") {
+      result.deprecated = vd.deprecated as string | boolean;
+    }
+    if (typeof vd.description === "string") {
+      result.description = vd.description;
+    }
+    return result;
   }
 
   async getDistributionTags(

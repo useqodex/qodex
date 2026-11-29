@@ -13,6 +13,7 @@ import type {
 import { discoverDependencies } from "@qodex/registry";
 import {
   defaultStrategyConfig,
+  executeUpdatePlan,
   filterCandidates,
   generateUpdatePlan,
   resolveTargetVersion,
@@ -380,6 +381,41 @@ export async function cmdUpdate(
 
   const plan = generateUpdatePlan(filteredCandidates, snapshot, "0.1.0", undefined);
 
+  let executionResult:
+    | {
+        success: boolean;
+        appliedUpdates: Array<{
+          packageIdentity: { name: string };
+          fromVersion: string;
+          toVersion: string;
+        }>;
+        failedUpdates: Array<{
+          packageIdentity: { name: string };
+          fromVersion: string;
+          toVersion: string;
+          error: string;
+        }>;
+        lockfileRegenerated: boolean;
+        error: string | undefined;
+      }
+    | undefined;
+
+  if (!dryRun && plan.updates.length > 0) {
+    const executorOptions = {
+      workingDirectory: options.startPath,
+      dryRun: false,
+      frozenLockfile: false,
+    };
+    const result = await executeUpdatePlan(plan, executorOptions);
+    executionResult = {
+      success: result.success,
+      appliedUpdates: result.appliedUpdates,
+      failedUpdates: result.failedUpdates,
+      lockfileRegenerated: result.lockfileRegenerated,
+      error: result.error,
+    };
+  }
+
   const outputData = {
     command: "update",
     strategy: strategyConfig.strategy,
@@ -394,13 +430,19 @@ export async function cmdUpdate(
     warnings: plan.warnings,
     validationRequirements: plan.validationRequirements,
     errors: discovery.errors,
+    execution: executionResult,
   };
 
   const output =
     outputFormat === "json" ? formatJson(outputData) : renderUpdateMarkdown(outputData);
 
+  let exitCode = discovery.errors.length > 0 ? ExitCode.ValidationError : ExitCode.Success;
+  if (executionResult && !executionResult.success) {
+    exitCode = ExitCode.GeneralError;
+  }
+
   return {
-    exitCode: discovery.errors.length > 0 ? ExitCode.ValidationError : ExitCode.Success,
+    exitCode,
     output,
   };
 }

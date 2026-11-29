@@ -12,6 +12,7 @@ export type {
   EvidenceRecord,
   EvidenceReference,
   Exclusion,
+  FailedUpdate,
   PackageIdentity,
   PolicyDecision,
   PolicyDecisionValue,

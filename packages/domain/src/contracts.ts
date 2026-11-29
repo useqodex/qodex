@@ -143,7 +143,7 @@ export interface UpdateEntry {
   fromVersion: string;
   toVersion: string;
   updateType: UpdateType;
-  executionBackend: "npm" | "pnpm" | "yarn" | "bun";
+  executionBackend: "npm" | "pnpm" | "yarn" | "bun" | "python" | "rust" | "go" | "java";
   evidence: EvidenceReference[];
   riskReferences: string[];
   requiresApproval: boolean;

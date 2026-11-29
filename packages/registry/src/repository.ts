@@ -5,11 +5,18 @@ export interface RepositoryRoot {
   path: string;
   packageJsonPath: string;
   packageLockPath: string | undefined;
+  pnpmLockPath: string | undefined;
+  yarnLockPath: string | undefined;
   hasLockfile: boolean;
+  hasPnpmLockfile: boolean;
+  hasYarnLockfile: boolean;
+  detectedEcosystem: "npm" | "pnpm" | "yarn" | "unknown";
 }
 
 const manifestFilename = "package.json";
 const lockfileFilename = "package-lock.json";
+const pnpmLockfileFilename = "pnpm-lock.yaml";
+const yarnLockfileFilename = "yarn.lock";
 
 /**
  * Walks up from `startPath` looking for a package.json.
@@ -22,12 +29,28 @@ export function findRepositoryRoot(startPath: string): RepositoryRoot | undefine
     const candidate = path.join(current, manifestFilename);
     if (fs.existsSync(candidate)) {
       const lockCandidate = path.join(current, lockfileFilename);
+      const pnpmLockCandidate = path.join(current, pnpmLockfileFilename);
+      const yarnLockCandidate = path.join(current, yarnLockfileFilename);
+
       const hasLockfile = fs.existsSync(lockCandidate);
+      const hasPnpmLockfile = fs.existsSync(pnpmLockCandidate);
+      const hasYarnLockfile = fs.existsSync(yarnLockCandidate);
+
+      let detectedEcosystem: "npm" | "pnpm" | "yarn" | "unknown" = "unknown";
+      if (hasPnpmLockfile) detectedEcosystem = "pnpm";
+      else if (hasYarnLockfile) detectedEcosystem = "yarn";
+      else if (hasLockfile) detectedEcosystem = "npm";
+
       return {
         path: current,
         packageJsonPath: candidate,
         packageLockPath: hasLockfile ? lockCandidate : undefined,
+        pnpmLockPath: hasPnpmLockfile ? pnpmLockCandidate : undefined,
+        yarnLockPath: hasYarnLockfile ? yarnLockCandidate : undefined,
         hasLockfile,
+        hasPnpmLockfile,
+        hasYarnLockfile,
+        detectedEcosystem,
       };
     }
 

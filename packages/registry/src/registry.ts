@@ -71,7 +71,7 @@ export interface PackageMetadataResponse {
 export interface ReleaseMetadataResponse {
   name: string;
   version: string;
-  deprecated?: boolean;
+  deprecated?: string | boolean;
   description?: string;
   time?: string;
 }
