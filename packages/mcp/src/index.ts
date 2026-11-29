@@ -4,6 +4,7 @@ import { discoverDependencies } from "@qodex/registry";
 import { DependencyGraph } from "@qodex/graph";
 import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
 import { parseJUnitXml } from "@qodex/ci";
+import { runReview } from "@qodex/review";
 import { extractSymbols, parseGitDiff, classifyFile } from "@qodex/intelligence";
 import { readFileSync } from "node:fs";
 import { TOOL_DEFINITIONS } from "./types.js";
@@ -74,6 +75,30 @@ for (const tool of TOOL_DEFINITIONS) {
         const entries = parseGitDiff(readFileSync(diffPath, "utf8"));
         const classified = entries.map((e) => ({ path: e.filePath, type: classifyFile(e.filePath, e.language) }));
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { entries: classified } }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_review") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const rootPath = String(args?.rootPath ?? "");
+        const diffPath = String(args?.diffPath ?? "");
+        if (!rootPath || !diffPath) {
+          return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath and diffPath required" }) }], isError: true } as any;
+        }
+        const diffEntries = parseGitDiff(readFileSync(diffPath, "utf8"));
+        const context = {
+          repositorySnapshot: { path: rootPath, digest: "", capturedAt: new Date().toISOString() },
+          baseCommit: String(args?.baseCommit ?? "HEAD~1"),
+          headCommit: String(args?.headCommit ?? "HEAD"),
+          diffEntries,
+          dependencyChanges: [],
+          riskFindings: [],
+          ciFindings: [],
+        };
+        const result = await runReview(context as any);
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
       } catch (e) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
