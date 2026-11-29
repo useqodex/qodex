@@ -10,7 +10,7 @@
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
   "references": [
-    { "path": "../domain" },
+    { "path": "../graph" },
     { "path": "../graph" },
     { "path": "../intelligence" },
     { "path": "../risk" },

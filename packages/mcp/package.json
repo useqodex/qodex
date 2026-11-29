@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "@qodex/cli": "0.1.0",
+    "@qodex/graph": "0.1.0",
     "@qodex/domain": "0.1.0",
     "@qodex/graph": "0.1.0",
     "@qodex/intelligence": "0.1.0",

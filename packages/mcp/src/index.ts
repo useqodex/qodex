@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { discoverDependencies } from "@qodex/registry";
+import { DependencyGraph } from "@qodex/graph";
 import { TOOL_DEFINITIONS } from "./types.js";
 
 const server = new McpServer({ name: "qodex", version: "0.1.0" });
@@ -19,6 +20,20 @@ for (const tool of TOOL_DEFINITIONS) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
     });
+  } else if (tool.name === "qodex_graph") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      const rootPath = String(args?.rootPath ?? "");
+      if (!rootPath) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath required" }) }], isError: true } as any;
+      }
+      try {
+        const result = discoverDependencies({ startPath: rootPath });
+        const graph = DependencyGraph.fromRecords(result.records ?? []);
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: graph.toSnapshot() }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
   } else {
     server.registerTool(tool.name, { description: tool.description }, async () => ({
       content: [{ type: "text", text: JSON.stringify({ success: false, error: "not implemented" }) }],
@@ -29,3 +44,4 @@ for (const tool of TOOL_DEFINITIONS) {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
+
