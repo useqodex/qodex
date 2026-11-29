@@ -22,7 +22,7 @@ async function bundle(): Promise<void> {
     bundle: true,
     platform: "node",
     target: "node20",
-    format: "cjs",
+    format: "esm",
     outfile: join(distDir, "index.js"),
     external: ["@actions/core", "@actions/github"],
     sourcemap: true,
