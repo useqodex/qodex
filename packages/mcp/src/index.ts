@@ -4,6 +4,7 @@ import { discoverDependencies } from "@qodex/registry";
 import { DependencyGraph } from "@qodex/graph";
 import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
 import { parseJUnitXml } from "@qodex/ci";
+import { extractSymbols, parseGitDiff, classifyFile } from "@qodex/intelligence";
 import { readFileSync } from "node:fs";
 import { TOOL_DEFINITIONS } from "./types.js";
 
@@ -59,6 +60,20 @@ for (const tool of TOOL_DEFINITIONS) {
         const junitPaths: string[] = Array.isArray(args?.junitPaths) ? args.junitPaths : [];
         const runs = junitPaths.map((p) => parseJUnitXml(readFileSync(p, "utf8")));
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { runs } }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_intelligence_scan") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      try {
+        const diffPath = String(args?.diffPath ?? "");
+        if (!diffPath) {
+          return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "diffPath required" }) }], isError: true } as any;
+        }
+        const entries = parseGitDiff(readFileSync(diffPath, "utf8"));
+        const classified = entries.map((e) => ({ path: e.filePath, type: classifyFile(e.filePath, e.language) }));
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { entries: classified } }) }] } as any;
       } catch (e) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
