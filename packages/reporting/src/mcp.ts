@@ -4,37 +4,18 @@ import type {
   ExecutionMetadata,
   Finding,
   FindingCategory,
+  MCPFinding,
+  MCPMeta,
+  MCPResponse,
+  MCPSummary,
   Metric,
   Report,
   Severity,
 } from "./types.js";
 import { SEVERITY_ORDER } from "./types.js";
 
-export interface MCPResponse<T = unknown> {
-  success: boolean;
-  data: T | undefined;
-  error: string | undefined;
-  meta?: MCPMeta;
-}
-
-export interface MCPMeta {
-  version: string;
-  mode: string;
-  timestamp: string;
-  durationMs: number;
-  warnings?: string[];
-}
-
-export interface MCPSummary {
-  totalFindings: number;
-  findingsBySeverity: Record<Severity, number>;
-  findingsByCategory: Record<FindingCategory, number>;
-  metrics: Metric[];
-}
-
-export interface MCPFinding extends Finding {
-  // Extends Finding with any MCP-specific fields
-}
+// Re-export types for external use
+export type { MCPFinding, MCPMeta, MCPResponse, MCPSummary };
 
 export function createMCPResponse<T>(params: {
   success: boolean;

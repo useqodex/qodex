@@ -28,6 +28,14 @@ export {
   CLIRenderer,
   renderCLI,
 } from "./cli.js";
+// Dependency Dashboard renderer
+export {
+  createDashboardSection,
+  DASHBOARD_SECTIONS,
+  DashboardRenderer,
+  type DashboardRendererOptions,
+  renderDashboard,
+} from "./dashboard.js";
 // GitHub Job Summary renderer
 export {
   GitHubSummaryRenderer,
@@ -55,6 +63,12 @@ export {
   PRCommentRenderer,
   renderPRComment,
 } from "./pr-comment.js";
+// Dependency Update PR renderer
+export {
+  PRUpdateRenderer,
+  type PRUpdateRendererOptions,
+  renderPRUpdate,
+} from "./pr-update.js";
 // Release Notes renderer
 export {
   categorizeChanges,

@@ -1,72 +1,18 @@
-export interface ReleaseNoteData {
-  version: string;
-  previousVersion?: string;
-  releaseType: "major" | "minor" | "patch" | "prerelease";
-  title: string;
-  description?: string;
-  highlights: string[];
-  newFeatures: ReleaseChange[];
-  improvements: ReleaseChange[];
-  bugFixes: ReleaseChange[];
-  securityChanges: ReleaseChange[];
-  breakingChanges: ReleaseChange[];
-  dependencies: ReleaseChange[];
-  documentation: ReleaseChange[];
-  otherChanges: ReleaseChange[];
-  upgradeGuide?: string;
-  compatibility?: string;
-  installation?: string;
-  assets: ReleaseAsset[];
-  checksums?: Record<string, string>;
-  sbom?: string;
-  provenance?: string;
-  knownIssues: string[];
-  contributors: string[];
-  fullChangelogUrl?: string;
-  documentationUrl?: string;
-  supportUrl?: string;
-  date: string;
-}
+// Release Notes Renderer for Qodex
+// Implements Renovate-style changelog structure with Graphite-inspired presentation
 
-export interface ReleaseChange {
-  title: string;
-  description: string;
-  prNumber?: number | undefined;
-  prUrl?: string | undefined;
-  author?: string | undefined;
-  labels?: string[] | undefined;
-}
+import type {
+  ReleaseAsset,
+  ReleaseChange,
+  ReleaseNoteData,
+  ReleaseNoteRendererOptions,
+} from "./types.js";
 
-export interface ReleaseAsset {
-  name: string;
-  url: string;
-  size?: number;
-  contentType?: string;
-  description?: string;
-  platform?: string;
-  architecture?: string;
-  checksum?: string;
-  checksumAlgorithm?: string;
-}
-
-export interface ReleaseNoteRendererOptions {
-  includeAssets?: boolean;
-  includeChecksums?: boolean;
-  includeSbom?: boolean;
-  includeProvenance?: boolean;
-  includeContributors?: boolean;
-  includeKnownIssues?: boolean;
-  githubContext?:
-    | {
-        repository?: string;
-        releaseUrl?: string;
-        compareUrl?: string;
-      }
-    | undefined;
-}
+// Re-export types for external use
+export type { ReleaseAsset, ReleaseChange, ReleaseNoteData };
 
 export class ReleaseNoteRenderer {
-  private options: ReleaseNoteRendererOptions;
+  private options: Required<ReleaseNoteRendererOptions>;
 
   constructor(options: ReleaseNoteRendererOptions = {}) {
     this.options = {
@@ -112,14 +58,14 @@ export class ReleaseNoteRenderer {
       lines.push("");
     }
 
-    // Categorized changes
+    // Categorized changes (Renovate-style order)
     const categories: Array<{ key: keyof ReleaseNoteData; heading: string; icon: string }> = [
       { key: "newFeatures", heading: "New Features", icon: "✨" },
       { key: "improvements", heading: "Improvements", icon: "🔧" },
       { key: "bugFixes", heading: "Bug Fixes", icon: "🐛" },
-      { key: "securityChanges", heading: "Security", icon: "🔒" },
+      { key: "securityChanges", heading: "Security Changes", icon: "🔒" },
       { key: "breakingChanges", heading: "Breaking Changes", icon: "⚠️" },
-      { key: "dependencies", heading: "Dependencies", icon: "📦" },
+      { key: "dependencies", heading: "Dependency Updates", icon: "📦" },
       { key: "documentation", heading: "Documentation", icon: "📚" },
       { key: "otherChanges", heading: "Other Changes", icon: "📝" },
     ];
@@ -271,10 +217,10 @@ export class ReleaseNoteRenderer {
 
   private formatReleaseType(type: ReleaseNoteData["releaseType"]): string {
     const types: Record<ReleaseNoteData["releaseType"], string> = {
-      major: "🔴 Major",
-      minor: "🟢 Minor",
-      patch: "🔵 Patch",
-      prerelease: "🟡 Pre-release",
+      major: "`🔴 Major`",
+      minor: "`🟢 Minor`",
+      patch: "`🔵 Patch`",
+      prerelease: "`🟡 Pre-release`",
     };
     return types[type];
   }

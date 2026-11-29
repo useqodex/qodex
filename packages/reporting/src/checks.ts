@@ -1,45 +1,28 @@
-// Professional GitHub Checks API Renderer for Qodex
-// Implements structured check runs with annotations, conclusions, and links.
+// GitHub Checks API Renderer for Qodex
+// Implements structured check runs with Graphite-inspired annotations and conclusions
 
-import type { Finding, GitHubRenderContext, Report, Severity } from "./types.js";
+import type {
+  CheckAnnotation,
+  CheckRunOutput,
+  ChecksRendererOptions,
+  Finding,
+  Report,
+  Severity,
+} from "./types.js";
 import { SEVERITY_ICONS, SEVERITY_LABELS, STATUS_ICONS, STATUS_LABELS } from "./types.js";
 
-export interface CheckAnnotation {
-  path: string;
-  start_line: number;
-  end_line: number;
-  start_column?: number;
-  end_column?: number;
-  annotation_level: "notice" | "warning" | "failure";
-  message: string;
-  title?: string;
-  raw_details?: string;
-}
-
-export interface CheckRunOutput {
-  title: string;
-  summary: string;
-  text?: string;
-  annotations?: CheckAnnotation[];
-  images?: Array<{ alt: string; image_url: string; caption?: string }>;
-}
-
-export interface ChecksRendererOptions {
-  maxAnnotations?: number;
-  maxFindingsInSummary?: number;
-  includeExecutionMetadata?: boolean;
-  githubContext?: GitHubRenderContext;
-}
+// Re-export types for external use
+export type { CheckAnnotation, CheckRunOutput };
 
 export class ChecksRenderer {
-  private options: ChecksRendererOptions;
+  private options: Required<ChecksRendererOptions>;
 
   constructor(options: ChecksRendererOptions = {}) {
     this.options = {
       maxAnnotations: options.maxAnnotations ?? 50,
       maxFindingsInSummary: options.maxFindingsInSummary ?? 10,
       includeExecutionMetadata: options.includeExecutionMetadata ?? true,
-      ...(options.githubContext ? { githubContext: options.githubContext } : {}),
+      githubContext: options.githubContext,
     };
   }
 

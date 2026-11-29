@@ -1,7 +1,7 @@
-// Professional PR Comment Renderer for Qodex
-// Implements CodeRabbit-inspired review experience with overview, walkthrough, findings, and recommendations.
+// PR Comment Renderer for Qodex
+// Implements Graphite-inspired review experience with overview, walkthrough, findings, recommendations
 
-import type { Finding, GitHubRenderContext, Report, Severity } from "./types.js";
+import type { Finding, PRCommentRendererOptions, Report, Severity, Status } from "./types.js";
 import {
   CATEGORY_LABELS,
   SEVERITY_ICONS,
@@ -10,16 +10,8 @@ import {
   STATUS_LABELS,
 } from "./types.js";
 
-export interface PRCommentRendererOptions {
-  maxFindings?: number;
-  maxTableRows?: number;
-  includeExecutionMetadata?: boolean;
-  githubContext?: GitHubRenderContext;
-  reviewMode?: "overview" | "full";
-}
-
 export class PRCommentRenderer {
-  private options: PRCommentRendererOptions;
+  private options: Required<PRCommentRendererOptions>;
   private lines: string[] = [];
   private commentMarker = "<!-- qodex-pr-comment -->";
 
@@ -28,7 +20,7 @@ export class PRCommentRenderer {
       maxFindings: options.maxFindings ?? 25,
       maxTableRows: options.maxTableRows ?? 50,
       includeExecutionMetadata: options.includeExecutionMetadata ?? false,
-      ...(options.githubContext ? { githubContext: options.githubContext } : {}),
+      githubContext: options.githubContext,
       reviewMode: options.reviewMode ?? "full",
     };
   }
@@ -48,18 +40,44 @@ export class PRCommentRenderer {
       this.renderExecutionMetadata(report);
     }
     this.renderLinks(report);
+    this.addLine("<!-- /qodex-pr-comment -->");
     return this.lines.join("\n");
   }
 
   private renderHeader(report: Report): void {
     const icon = STATUS_ICONS[report.status] || "";
     const label = STATUS_LABELS[report.status] || report.status;
-    this.addLine(`# ${icon} Qodex Code Review — ${label}`);
+    const badge = this.getStatusBadge(report.status);
+
+    this.addLine(`# ${badge} ${icon} Qodex ${this.getReportType(report.title)} — ${label}`);
     if (report.subtitle) {
       this.addLine(`> ${report.subtitle}`);
       this.addLine("");
     }
     this.addLine("");
+  }
+
+  private getReportType(title: string): string {
+    if (title.includes("Dependency Analysis")) return "Dependency Analysis";
+    if (title.includes("Risk Assessment")) return "Risk Assessment";
+    if (title.includes("Dependency Updates")) return "Dependency Updates";
+    if (title.includes("Code Review")) return "Code Review";
+    if (title.includes("CI Regression")) return "CI Regression Analysis";
+    if (title.includes("Policy Evaluation")) return "Policy Evaluation";
+    return "Analysis";
+  }
+
+  private getStatusBadge(status: Status): string {
+    const badges: Record<Status, string> = {
+      passed: "`✅ Passed`",
+      "passed-with-warnings": "`⚠️ Passed with Warnings`",
+      failed: "`❌ Failed`",
+      cancelled: "`⏹️ Cancelled`",
+      partial: "`🔶 Partial Results`",
+      skipped: "`⏭️ Skipped`",
+      "not-applicable": "`➖ Not Applicable`",
+    };
+    return badges[status] || `\`${status}\``;
   }
 
   private renderOverview(report: Report): void {
@@ -97,11 +115,11 @@ export class PRCommentRenderer {
         s.heading.toLowerCase().includes("walkthrough") ||
         s.heading.toLowerCase().includes("overview") ||
         s.heading.toLowerCase().includes("changes") ||
-        s.heading.toLowerCase().includes("architecture"),
+        s.heading.toLowerCase().includes("architecture") ||
+        s.heading.toLowerCase().includes("summary"),
     );
 
     if (walkthroughSections.length === 0 && report.sections.length > 0) {
-      // Use first few sections as walkthrough
       for (const section of report.sections.slice(0, 3)) {
         this.addLine(`### ${section.heading}`);
         this.addLine("");
@@ -152,9 +170,27 @@ export class PRCommentRenderer {
   }
 
   private renderFindingCard(finding: Finding): void {
+    // Graphite-inspired: Problem → Why it matters → Suggested fix
     this.addLine(`#### ${finding.title}`);
     this.addLine("");
 
+    // Problem
+    if (finding.problem) {
+      this.addLine("**Problem**");
+      this.addLine("");
+      this.addLine(finding.problem);
+      this.addLine("");
+    }
+
+    // Why it matters
+    if (finding.whyItMatters) {
+      this.addLine("**Why it matters**");
+      this.addLine("");
+      this.addLine(finding.whyItMatters);
+      this.addLine("");
+    }
+
+    // Details
     const details: string[] = [];
     if (finding.package) details.push(`**Package**: \`${finding.package}\``);
     if (finding.file) {
@@ -170,11 +206,13 @@ export class PRCommentRenderer {
       this.addLine("");
     }
 
-    if (finding.description) {
+    // Description (fallback if no problem/whyItMatters)
+    if (finding.description && !finding.problem && !finding.whyItMatters) {
       this.addLine(finding.description);
       this.addLine("");
     }
 
+    // Evidence
     if (finding.evidence && finding.evidence.length > 0) {
       this.addLine("**Evidence**");
       for (const ev of finding.evidence) {
@@ -185,12 +223,29 @@ export class PRCommentRenderer {
       this.addLine("");
     }
 
-    if (finding.recommendation) {
+    // Suggested fix (Graphite style)
+    if (finding.suggestedFix) {
+      this.addLine("**Suggested Fix**");
+      this.addLine("");
+      this.addLine(finding.suggestedFix);
+      this.addLine("");
+    } else if (finding.recommendation) {
       this.addLine("**Recommended Action**");
       this.addLine(`> ${finding.recommendation}`);
       this.addLine("");
     }
 
+    // Suggested change (native GitHub)
+    if (finding.suggestedChange) {
+      this.addLine("**Suggested Change**");
+      this.addLine("");
+      this.addLine("```suggestion");
+      this.addLine(finding.suggestedChange.replacement);
+      this.addLine("```");
+      this.addLine("");
+    }
+
+    // References
     if (finding.references && finding.references.length > 0) {
       this.addLine("**References**");
       for (const ref of finding.references) {
@@ -202,7 +257,7 @@ export class PRCommentRenderer {
 
   private renderRecommendations(report: Report): void {
     const actionableFindings = report.findings
-      .filter((f) => f.recommendation)
+      .filter((f) => f.recommendation || f.suggestedFix)
       .sort((a, b) => {
         const sevOrder = { critical: 0, high: 1, moderate: 2, low: 3, info: 4 };
         return (sevOrder[a.severity] ?? 5) - (sevOrder[b.severity] ?? 5);
@@ -217,9 +272,11 @@ export class PRCommentRenderer {
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const prefix = `${i + 1}.`;
-      this.addLine(`${prefix} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`);
-      this.addLine(`   ${f.recommendation}`);
+      const severityIcon = SEVERITY_ICONS[f.severity] || "";
+      this.addLine(
+        `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
+      );
+      this.addLine(`   ${f.suggestedFix || f.recommendation}`);
       this.addLine("");
     }
   }

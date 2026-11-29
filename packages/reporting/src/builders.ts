@@ -1,7 +1,13 @@
 // Report builders for Qodex command outputs
+// Produces Renovate-inspired content structures for all GitHub surfaces
 
 import type { DependencyRecord, PackageIdentity, UpdateGroup } from "@qodex/domain";
 import type {
+  DependencyControl,
+  DependencyNote,
+  DependencyUpdatePRData,
+  DependencyUpdateRow,
+  DependencyWarning,
   ExecutionMetadata,
   Finding,
   FindingCategory,
@@ -10,6 +16,7 @@ import type {
   Section,
   Severity,
   Status,
+  UpdateType,
 } from "./types.js";
 
 export interface ScanReportData {
@@ -180,6 +187,10 @@ export function buildRiskReport(data: RiskReportData): Report {
     evidence: f.sources.map((s) => ({ type: "registry" as const, description: s })),
     recommendation: f.recommendation,
     ruleId: f.ruleId,
+    // Graphite-inspired fields
+    problem: `Security/advisory issue detected in ${f.packageIdentity.name}`,
+    whyItMatters: `Package has ${f.severity} severity advisory (${f.ruleId}) with ${f.confidence} confidence`,
+    suggestedFix: f.recommendation,
   }));
 
   return {
@@ -252,6 +263,34 @@ function mapUpdateTypeToSeverity(updateType: string): Severity {
   }
 }
 
+function mapUpdateTypeToUpdateType(type: string): UpdateType {
+  switch (type) {
+    case "major":
+      return "major";
+    case "minor":
+      return "minor";
+    case "patch":
+      return "patch";
+    case "security":
+      return "security";
+    default:
+      return "compatible";
+  }
+}
+
+function mapDependencyType(type: string): "production" | "development" | "optional" | "peer" {
+  switch (type) {
+    case "development":
+      return "development";
+    case "optional":
+      return "optional";
+    case "peer":
+      return "peer";
+    default:
+      return "production";
+  }
+}
+
 export function buildUpdateReport(data: UpdateReportData): Report {
   const {
     strategy,
@@ -285,6 +324,99 @@ export function buildUpdateReport(data: UpdateReportData): Report {
   }
 
   const sections: Section[] = [];
+
+  // Build Renovate-style Dependency Update PR data
+  const dependencyUpdateRows: DependencyUpdateRow[] = updates.map((u) => ({
+    package: u.packageIdentity.name,
+    type: mapDependencyType(u.updateType), // simplified mapping
+    updateType: mapUpdateTypeToUpdateType(u.updateType),
+    currentVersion: u.fromVersion,
+    targetVersion: u.toVersion,
+    change: `${u.fromVersion} → ${u.toVersion}`,
+    pending: u.requiresApproval ? "awaiting-approval" : "ready",
+    qodex: {
+      riskAssessment: {
+        level: mapUpdateTypeToSeverity(u.updateType),
+        score: 50,
+        categories: [],
+        factors: [],
+      },
+      compatibility: { status: u.updateType === "major" ? "breaking" : "compatible" },
+      securityStatus: { vulnerable: false, advisories: [] },
+    },
+  }));
+
+  const dependencyWarnings: DependencyWarning[] = warnings.map((w) => ({
+    type: "other" as const,
+    title: "Warning",
+    description: w,
+  }));
+
+  const dependencyNotes: DependencyNote[] = [
+    ...(validationRequirements.length > 0
+      ? [
+          {
+            type: "configuration" as const,
+            title: "Validation Requirements",
+            description: validationRequirements.join("; "),
+          },
+        ]
+      : []),
+    ...(conflicts.length > 0
+      ? [
+          {
+            type: "other" as const,
+            title: "Conflicts Detected",
+            description: conflicts.map((c) => c.reason).join("; "),
+          },
+        ]
+      : []),
+  ];
+
+  const dependencyControls: DependencyControl[] = [
+    {
+      id: "approve-all",
+      label: "Approve all updates",
+      type: "approve",
+      enabled: !dryRun && summary.requiresApproval > 0,
+      requiresConfirmation: true,
+    },
+    {
+      id: "retry-failed",
+      label: "Retry failed updates",
+      type: "retry",
+      enabled: execution !== undefined && !execution.success,
+      requiresConfirmation: true,
+    },
+  ];
+
+  // Add dependency update PR data to report for PR renderer
+  const dependencyUpdatePR: DependencyUpdatePRData = {
+    header: {
+      title: "Qodex Dependency Updates",
+      strategy,
+      mode: dryRun ? "dry-run" : "execute",
+      baseBranch: "main",
+      headBranch: "qodex/dependency-updates",
+      repository: "useqodex/qodex",
+    },
+    dependencies: dependencyUpdateRows,
+    warnings: dependencyWarnings,
+    notes: dependencyNotes,
+    changelogs: [],
+    configuration: {
+      updateRules: [],
+      groupRules: [],
+      approvalRules: [],
+    },
+    controls: dependencyControls,
+    footer: {
+      generatedBy: "Qodex",
+      version: executionMeta.version,
+      timestamp: new Date().toISOString(),
+      links: [],
+    },
+  };
 
   if (updates.length > 0) {
     const updateRows = updates
@@ -406,9 +538,15 @@ export function buildUpdateReport(data: UpdateReportData): Report {
     description: `${u.updateType} update`,
     package: u.packageIdentity.name,
     recommendation: u.requiresApproval ? "Requires approval before applying" : "Ready to apply",
+    problem: `Dependency update available for ${u.packageIdentity.name}`,
+    whyItMatters: `${u.updateType} update from ${u.fromVersion} to ${u.toVersion}${u.requiresApproval ? " (requires approval)" : ""}`,
+    suggestedFix: u.requiresApproval
+      ? "Approve via Dependency Dashboard"
+      : "Apply update via Qodex",
   }));
 
-  return {
+  // Attach PR data for PR renderer
+  const report: Report = {
     title: "Qodex / Dependency Updates",
     subtitle: dryRun ? "Update plan (dry run)" : "Update execution",
     status,
@@ -416,7 +554,10 @@ export function buildUpdateReport(data: UpdateReportData): Report {
     sections,
     findings: reportFindings,
     execution: executionMeta,
+    dependencyUpdatePR,
   };
+
+  return report;
 }
 
 export interface ReviewReportData {
@@ -536,7 +677,6 @@ export function buildReviewReport(data: ReviewReportData): Report {
     investigate: "passed-with-warnings",
   };
 
-  // Map incoming findings to new Finding type
   const reportFindings: Finding[] = findings.map((f) => ({
     ...f,
     severity: mapReviewSeverity(f.severity),
@@ -621,6 +761,9 @@ export function buildCIRegressionReport(data: CIRegressionReportData): Report {
     description: `${fc.classification} (${(fc.confidence * 100).toFixed(0)}% confidence)`,
     evidence: fc.evidence.map((e) => ({ type: "log" as const, description: e })),
     recommendation: "Investigate related dependency changes",
+    problem: `CI check "${fc.name}" failed`,
+    whyItMatters: `Failure classified as ${fc.classification} with ${(fc.confidence * 100).toFixed(0)}% confidence`,
+    suggestedFix: "Check dependency changes correlated with this failure",
   }));
 
   return {
@@ -712,6 +855,9 @@ export function buildPolicyReport(data: PolicyReportData): Report {
     description: `Policy rule: ${vr.rule}`,
     package: vr.package,
     recommendation: "Obtain required approval or resolve violation",
+    problem: `Policy rule "${vr.rule}" violated`,
+    whyItMatters: `${vr.message} (severity: ${vr.severity})`,
+    suggestedFix: "Obtain required approval or resolve the violation",
   }));
 
   return {

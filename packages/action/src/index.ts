@@ -223,6 +223,9 @@ function createGitHubContext(prInfo: PRInfo): {
   commitSha?: string;
   prNumber?: number | undefined;
   prUrl?: string | undefined;
+  baseRef?: string | undefined;
+  headRef?: string | undefined;
+  workflowRun?: string | undefined;
 } {
   return {
     repository: `${prInfo.repoOwner}/${prInfo.repoName}`,
@@ -233,6 +236,8 @@ function createGitHubContext(prInfo: PRInfo): {
     prUrl: prInfo.prNumber
       ? `https://github.com/${prInfo.repoOwner}/${prInfo.repoName}/pull/${prInfo.prNumber}`
       : undefined,
+    baseRef: prInfo.baseRef ?? undefined,
+    headRef: prInfo.headRef ?? undefined,
   };
 }
 

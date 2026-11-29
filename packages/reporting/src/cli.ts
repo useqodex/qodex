@@ -1,15 +1,16 @@
 // Professional CLI Renderer for Qodex
-// Consistent with GitHub output design language.
+// Consistent with GitHub output design language
 
-import type { Finding, FindingCategory, Metric, Report, Severity, Status } from "./types.js";
+import type {
+  CLIRendererOptions,
+  Finding,
+  FindingCategory,
+  Metric,
+  Report,
+  Severity,
+  Status,
+} from "./types.js";
 import { CATEGORY_LABELS, SEVERITY_LABELS, STATUS_LABELS } from "./types.js";
-
-export interface CLIRendererOptions {
-  useColor?: boolean;
-  maxFindings?: number;
-  maxTableRows?: number;
-  verbose?: boolean;
-}
 
 const COLORS = {
   reset: "\x1b[0m",
@@ -54,7 +55,7 @@ const STATUS_CLI_ICONS: Record<Status, string> = {
 };
 
 export class CLIRenderer {
-  private options: CLIRendererOptions;
+  private options: Required<CLIRendererOptions>;
   private lines: string[] = [];
 
   constructor(options: CLIRendererOptions = {}) {
