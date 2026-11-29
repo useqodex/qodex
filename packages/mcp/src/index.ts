@@ -108,9 +108,9 @@ for (const tool of TOOL_DEFINITIONS) {
     server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
       try {
         const rootPath = String(args?.rootPath ?? "");
-        if (!rootPath) {
-          return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath required" }) }], isError: true } as any;
-        }
+      if (rootPath.includes("..")) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "path traversal not allowed" }) }], isError: true } as any;
+      }
         const discovery = discoverDependencies({ startPath: rootPath });
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: discovery }) }] } as any;
       } catch (e) {
