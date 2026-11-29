@@ -25,7 +25,7 @@ jobs:
 
       - name: Run Qodex Scan
         id: qodex-scan
-        uses: ./
+        uses: ./packages/action
         with:
           mode: scan
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -52,7 +52,7 @@ jobs:
 
       - name: Run Qodex Risk Analysis
         id: qodex-risk
-        uses: ./
+        uses: ./packages/action
         with:
           mode: risk
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Run Qodex Update Planner
         id: qodex-update
-        uses: ./
+        uses: ./packages/action
         with:
           mode: update
           github-token: ${{ secrets.GITHUB_TOKEN }}

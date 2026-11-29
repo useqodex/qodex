@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run Qodex Scan
-        uses: ./
+        uses: ./packages/action
         with:
           mode: scan
           github-token: ${{ secrets.GITHUB_TOKEN }}

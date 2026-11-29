@@ -36,7 +36,7 @@ jobs:
 
       - name: Run Qodex Update Planner
         id: qodex-update
-        uses: ./
+        uses: ./packages/action
         with:
           mode: update
           github-token: ${{ secrets.GITHUB_TOKEN }}
