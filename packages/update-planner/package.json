@@ -1,0 +1,26 @@
+{
+  "name": "@qodex/update-planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex update planner: strategies, candidate filtering, grouping, and update plan generation.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@qodex/domain": "0.1.0",
+    "@qodex/version-intelligence": "0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
