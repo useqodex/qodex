@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { discoverDependencies } from "@qodex/registry";
 import { DependencyGraph } from "@qodex/graph";
+import { RiskEngine, defaultRiskConfig } from "@qodex/risk";
 import { TOOL_DEFINITIONS } from "./types.js";
 
 const server = new McpServer({ name: "qodex", version: "0.1.0" });
@@ -30,6 +31,22 @@ for (const tool of TOOL_DEFINITIONS) {
         const result = discoverDependencies({ startPath: rootPath });
         const graph = DependencyGraph.fromRecords(result.records ?? []);
         return { content: [{ type: "text", text: JSON.stringify({ success: true, data: graph.toSnapshot() }) }] } as any;
+      } catch (e) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
+      }
+    });
+  } else if (tool.name === "qodex_risk_scan") {
+    server.registerTool(tool.name, { description: tool.description }, async (args: any) => {
+      const rootPath = String(args?.rootPath ?? "");
+      if (!rootPath) {
+        return { content: [{ type: "text", text: JSON.stringify({ success: false, error: "rootPath required" }) }], isError: true } as any;
+      }
+      try {
+        const discovery = discoverDependencies({ startPath: rootPath });
+        const engine = new RiskEngine(defaultRiskConfig());
+        const snapshot = { path: rootPath, digest: "", capturedAt: new Date().toISOString() };
+        const result = await engine.analyze(discovery.records, snapshot);
+        return { content: [{ type: "text", text: JSON.stringify({ success: true, data: result }) }] } as any;
       } catch (e) {
         return { content: [{ type: "text", text: JSON.stringify({ success: false, error: String(e) }) }], isError: true } as any;
       }
