@@ -1,0 +1,26 @@
+{
+  "name": "@qodex/risk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex risk and advisory engine: vulnerability analysis, risk scoring, and advisory integration.",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@qodex/domain": "0.1.0",
+    "@qodex/registry": "0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
