@@ -1,0 +1,34 @@
+{
+  "name": "@qodex/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qodex MCP Server: Model Context Protocol server for coding agents to access Qodex operations",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"process.exit(0)\""
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@qodex/cli": "0.1.0",
+    "@qodex/domain": "0.1.0",
+    "@qodex/graph": "0.1.0",
+    "@qodex/intelligence": "0.1.0",
+    "@qodex/risk": "0.1.0",
+    "@qodex/review": "0.1.0",
+    "@qodex/updates": "0.1.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
