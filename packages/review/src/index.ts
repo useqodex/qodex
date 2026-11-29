@@ -137,6 +137,7 @@ export {
   generatePRSummary,
 } from "./pr-summary";
 export type {
+  DependencyChange,
   ReviewCategory,
   ReviewConfig,
   ReviewContext,

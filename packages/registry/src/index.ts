@@ -31,6 +31,7 @@ export {
   type RegistryRequestOptions,
   type ReleaseMetadataResponse,
 } from "./registry";
+export { NpmRegistryClient } from "./npm-client";
 export {
   detectWorkspaces,
   findRepositoryRoot,

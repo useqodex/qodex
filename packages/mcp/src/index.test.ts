@@ -1,2 +1,7 @@
-import { describe, it, expect } from 'vitest';
-describe('mcp', () => { it('loads', () => { expect(true).toBe(true); }); });
+import { describe, expect, it } from "vitest";
+
+describe("mcp", () => {
+  it("loads", () => {
+    expect(true).toBe(true);
+  });
+});

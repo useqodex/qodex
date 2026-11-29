@@ -1,0 +1,14 @@
+{
+  "name": "qodex",
+  "version": "0.1.0",
+  "description": "Qodex MCP Server configuration for VS Code",
+  "servers": {
+    "qodex": {
+      "command": "npx",
+      "args": ["@qodex/mcp"],
+      "env": {
+        "NODE_ENV": "production"
+      }
+    }
+  }
+}

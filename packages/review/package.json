@@ -20,11 +20,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@qodex/domain": "workspace:*",
-    "@qodex/ci": "workspace:*",
-    "@qodex/intelligence": "workspace:*",
-    "@qodex/risk": "workspace:*",
-    "@qodex/updates": "workspace:*"
+    "@qodex/domain": "0.1.0",
+    "@qodex/ci": "0.1.0",
+    "@qodex/intelligence": "0.1.0",
+    "@qodex/risk": "0.1.0",
+    "@qodex/updates": "0.1.0"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

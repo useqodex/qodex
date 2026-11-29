@@ -1,8 +1,18 @@
 // Qodex MCP Server Types - Tool schemas and request/response types
 
-import type { PackageIdentity, DependencyRecord, RiskFinding, CiFinding, ReviewFinding } from "@qodex/domain";
-import type { FileClassification, TestRelationship } from "@qodex/intelligence";
-import type { BreakingChange, CodeImpactAnalysis } from "@qodex/intelligence";
+import type {
+  CiFinding,
+  DependencyRecord,
+  PackageIdentity,
+  ReviewFinding,
+  RiskFinding,
+} from "@qodex/domain";
+import type {
+  BreakingChange,
+  CodeImpactAnalysis,
+  FileClassification,
+  TestRelationship,
+} from "@qodex/intelligence";
 
 export interface McpToolResult<T = unknown> {
   success: boolean;
@@ -161,7 +171,12 @@ export interface CiAnalyzeRequest {
 
 export interface CiAnalyzeResponse {
   findings: Array<{
-    type: "test-failure" | "build-failure" | "performance-regression" | "flaky-test" | "infrastructure-failure";
+    type:
+      | "test-failure"
+      | "build-failure"
+      | "performance-regression"
+      | "flaky-test"
+      | "infrastructure-failure";
     confidence: number;
     description: string;
     affectedTests: string[];
@@ -238,6 +253,21 @@ export interface IntelligenceScanResponse {
   }>;
 }
 
+export interface MutationApprovalRequest {
+  rootPath: string;
+  plan: UpdatePlanResponse["plan"];
+  action: "approve" | "reject";
+  reason?: string;
+}
+
+export interface MutationApprovalResponse {
+  approved: boolean;
+  reason?: string;
+  executed: Array<{ packageName: string; from: string; to: string }>;
+  failed: Array<{ packageName: string; reason: string }>;
+  lockfileRegenerated: boolean;
+}
+
 export const TOOL_DEFINITIONS = [
   {
     name: "qodex_scan",
@@ -246,9 +276,17 @@ export const TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository to scan" },
-        includeTransitive: { type: "boolean", description: "Include transitive dependencies", default: true },
+        includeTransitive: {
+          type: "boolean",
+          description: "Include transitive dependencies",
+          default: true,
+        },
         includeDev: { type: "boolean", description: "Include dev dependencies", default: true },
-        includeOptional: { type: "boolean", description: "Include optional dependencies", default: false },
+        includeOptional: {
+          type: "boolean",
+          description: "Include optional dependencies",
+          default: false,
+        },
       },
       required: ["rootPath"],
     },
@@ -260,7 +298,11 @@ export const TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         packageName: { type: "string", description: "Package name to inspect" },
-        registry: { type: "string", description: "Registry URL (default: npm)", default: "https://registry.npmjs.org" },
+        registry: {
+          type: "string",
+          description: "Registry URL (default: npm)",
+          default: "https://registry.npmjs.org",
+        },
       },
       required: ["packageName"],
     },
@@ -287,7 +329,11 @@ export const TOOL_DEFINITIONS = [
       properties: {
         packageName: { type: "string", description: "Package name" },
         currentVersion: { type: "string", description: "Current version" },
-        strategy: { type: "string", enum: ["patch", "minor", "major", "latest"], default: "latest" },
+        strategy: {
+          type: "string",
+          enum: ["patch", "minor", "major", "latest"],
+          default: "latest",
+        },
         registry: { type: "string", default: "https://registry.npmjs.org" },
       },
       required: ["packageName", "currentVersion"],
@@ -300,8 +346,16 @@ export const TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
-        strategy: { type: "string", enum: ["patch", "minor", "major", "latest"], default: "latest" },
-        exclude: { type: "array", items: { type: "string" }, description: "Packages to exclude from updates" },
+        strategy: {
+          type: "string",
+          enum: ["patch", "minor", "major", "latest"],
+          default: "latest",
+        },
+        exclude: {
+          type: "array",
+          items: { type: "string" },
+          description: "Packages to exclude from updates",
+        },
         includeDev: { type: "boolean", default: true },
         dryRun: { type: "boolean", default: true },
       },
@@ -328,7 +382,11 @@ export const TOOL_DEFINITIONS = [
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
         includeTransitive: { type: "boolean", default: true },
-        severityThreshold: { type: "string", enum: ["critical", "high", "medium", "low"], default: "medium" },
+        severityThreshold: {
+          type: "string",
+          enum: ["critical", "high", "medium", "low"],
+          default: "medium",
+        },
       },
       required: ["rootPath"],
     },
@@ -342,7 +400,11 @@ export const TOOL_DEFINITIONS = [
         rootPath: { type: "string", description: "Root path of the repository" },
         workflowRunId: { type: "string", description: "GitHub Actions workflow run ID" },
         logsPath: { type: "string", description: "Path to workflow logs file" },
-        junitPaths: { type: "array", items: { type: "string" }, description: "Paths to JUnit XML files" },
+        junitPaths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Paths to JUnit XML files",
+        },
       },
       required: ["rootPath"],
     },
@@ -356,9 +418,21 @@ export const TOOL_DEFINITIONS = [
         rootPath: { type: "string", description: "Root path of the repository" },
         baseCommit: { type: "string", description: "Base commit SHA" },
         headCommit: { type: "string", description: "Head commit SHA" },
-        dependencyChanges: { type: "array", items: { type: "object" }, description: "Dependency changes from scan" },
-        riskFindings: { type: "array", items: { type: "object" }, description: "Risk findings from risk scan" },
-        ciFindings: { type: "array", items: { type: "object" }, description: "CI findings from CI analysis" },
+        dependencyChanges: {
+          type: "array",
+          items: { type: "object" },
+          description: "Dependency changes from scan",
+        },
+        riskFindings: {
+          type: "array",
+          items: { type: "object" },
+          description: "Risk findings from risk scan",
+        },
+        ciFindings: {
+          type: "array",
+          items: { type: "object" },
+          description: "CI findings from CI analysis",
+        },
       },
       required: ["rootPath", "baseCommit", "headCommit"],
     },
@@ -377,7 +451,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "qodex_intelligence_scan",
-    description: "Scan repository for code intelligence: file classification, test relationships, breaking changes",
+    description:
+      "Scan repository for code intelligence: file classification, test relationships, breaking changes",
     inputSchema: {
       type: "object",
       properties: {
@@ -386,6 +461,23 @@ export const TOOL_DEFINITIONS = [
         headCommit: { type: "string", description: "Head commit for diff analysis" },
       },
       required: ["rootPath"],
+    },
+  },
+  {
+    name: "qodex_mutation_approval",
+    description: "Approve or reject an update plan execution",
+    inputSchema: {
+      type: "object",
+      properties: {
+        rootPath: { type: "string", description: "Root path of the repository" },
+        plan: { type: "object", description: "Update plan from qodex_plan_update" },
+        action: { type: "string", enum: ["approve", "reject"], description: "Action to take" },
+        reason: {
+          type: "string",
+          description: "Reason for rejection (required if action is reject)",
+        },
+      },
+      required: ["rootPath", "plan", "action"],
     },
   },
 ] as const;
