@@ -1,0 +1,32 @@
+name: Qodex Dependency Scan
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Weekly on Monday 6 AM
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Qodex Scan
+        uses: ./
+        with:
+          mode: scan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload scan results
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-scan-result
+          path: scan-result.json
+          retention-days: 7

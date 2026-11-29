@@ -1,5 +1,6 @@
 import type { DependencyRecord, PackageIdentity } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
+import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
 import { formatJson } from "../output";
@@ -7,9 +8,13 @@ import { formatJson } from "../output";
 export async function cmdScan(
   args: string[],
   format: OutputFormat | undefined,
-  unusedDryRun: boolean,
+  dryRun: boolean,
+  config: QodexConfig,
+  progressEnabled: boolean,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
-  void unusedDryRun;
+  void dryRun;
+  void config;
+  void progressEnabled;
   const startPath = args[0] ?? process.cwd();
 
   let result: ReturnType<typeof discoverDependencies>;

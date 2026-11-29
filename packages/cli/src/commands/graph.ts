@@ -1,5 +1,6 @@
 import { DependencyGraph, type GraphEdge, type GraphNode } from "@qodex/graph";
 import { discoverDependencies } from "@qodex/registry";
+import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
 import { formatJson } from "../output";
@@ -7,7 +8,11 @@ import { formatJson } from "../output";
 export async function cmdGraph(
   args: string[],
   format: OutputFormat | undefined,
+  config: QodexConfig,
+  progressEnabled: boolean,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
+  void config;
+  void progressEnabled;
   const startPath = args[0] ?? process.cwd();
 
   let discovery: ReturnType<typeof discoverDependencies>;

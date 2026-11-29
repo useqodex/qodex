@@ -10,8 +10,10 @@ import { cmdRisk } from "./commands/risk";
 import { cmdScan } from "./commands/scan";
 import { cmdUpdate } from "./commands/update";
 import { cmdVersions } from "./commands/versions";
+import { loadConfig } from "./config";
 import { ExitCode } from "./exit-codes";
 import { formatJson } from "./output";
+import { endProgress, isProgressEnabled, startProgress } from "./progress";
 
 interface ParsedArgs {
   command: string | undefined;
@@ -20,6 +22,9 @@ interface ParsedArgs {
   help: boolean;
   version: boolean;
   dryRun: boolean;
+  progress: boolean | undefined;
+  offline: boolean | undefined;
+  configPath: string | undefined;
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
@@ -30,6 +35,9 @@ function parseArgs(argv: string[]): ParsedArgs {
     help: false,
     version: false,
     dryRun: false,
+    progress: undefined,
+    offline: undefined,
+    configPath: undefined,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -47,6 +55,15 @@ function parseArgs(argv: string[]): ParsedArgs {
       }
     } else if (arg === "--dry-run") {
       result.dryRun = true;
+    } else if (arg === "--progress") {
+      result.progress = true;
+    } else if (arg === "--no-progress") {
+      result.progress = false;
+    } else if (arg === "--offline") {
+      result.offline = true;
+    } else if (arg === "--config") {
+      result.configPath = argv[i + 1];
+      i++;
     } else if (arg.startsWith("--")) {
       // Unknown option, skip
     } else if (!result.command) {
@@ -83,50 +100,74 @@ Commands:
 Options:
   --format <json|markdown>  Output format
   --dry-run                 Plan without applying changes
+  --progress                Enable progress output
+  --no-progress             Disable progress output
+  --offline                 Use cached data only
+  --config <path>           Path to config file
   --help, -h                Show help
   --version, -V             Show version
 
 Examples:
   qodex scan
   qodex inspect lodash
-  qodex update --dry-run --format json`);
+  qodex update --dry-run --format json
+  qodex update --progress --offline`);
 }
 
 function printVersion(): void {
   console.log("qodex 0.1.0");
 }
 
-async function runCommand(parsed: ParsedArgs): Promise<{ exitCode: ExitCode; output?: string }> {
-  switch (parsed.command) {
-    case "scan":
-      return cmdScan(parsed.args, parsed.format, parsed.dryRun);
-    case "inspect":
-      return cmdInspect(parsed.args, parsed.format);
-    case "graph":
-      return cmdGraph(parsed.args, parsed.format);
-    case "versions":
-      return cmdVersions(parsed.args, parsed.format);
-    case "update":
-      return cmdUpdate(parsed.args, parsed.format, parsed.dryRun);
-    case "diff":
-      return cmdDiff(parsed.args, parsed.format);
-    case "explain":
-      return cmdExplain(parsed.args, parsed.format);
-    case "risk":
-      return cmdRisk(parsed.args, parsed.format);
-    case "report":
-      return cmdReport(parsed.args, parsed.format);
-    case "policy":
-      return cmdPolicy(parsed.args, parsed.format);
-    case "ci":
-      return cmdCi(parsed.args, parsed.format);
-    case "review":
-      return cmdReview(parsed.args, parsed.format);
-    default:
-      return {
-        exitCode: ExitCode.Misuse,
-        output: "Unknown command. Run 'qodex --help' for usage.",
-      };
+async function runCommand(
+  parsed: ParsedArgs,
+  config: Awaited<ReturnType<typeof loadConfig>>,
+): Promise<{ exitCode: ExitCode; output?: string }> {
+  const format = parsed.format ?? config.cli?.format;
+  const progressEnabled = isProgressEnabled({
+    enabled: parsed.progress ?? config.cli?.progress ?? true,
+    format,
+  });
+
+  if (progressEnabled) {
+    startProgress("Initializing", { enabled: true, format });
+  }
+
+  try {
+    switch (parsed.command) {
+      case "scan":
+        return cmdScan(parsed.args, format, parsed.dryRun, config, progressEnabled);
+      case "inspect":
+        return cmdInspect(parsed.args, format, config, progressEnabled);
+      case "graph":
+        return cmdGraph(parsed.args, format, config, progressEnabled);
+      case "versions":
+        return cmdVersions(parsed.args, format, config, progressEnabled);
+      case "update":
+        return cmdUpdate(parsed.args, format, parsed.dryRun, config, progressEnabled);
+      case "diff":
+        return cmdDiff(parsed.args, format, config, progressEnabled);
+      case "explain":
+        return cmdExplain(parsed.args, format, config, progressEnabled);
+      case "risk":
+        return cmdRisk(parsed.args, format, config, progressEnabled);
+      case "report":
+        return cmdReport(parsed.args, format, config, progressEnabled);
+      case "policy":
+        return cmdPolicy(parsed.args, format, config, progressEnabled);
+      case "ci":
+        return cmdCi(parsed.args, format, config, progressEnabled);
+      case "review":
+        return cmdReview(parsed.args, format, config, progressEnabled);
+      default:
+        return {
+          exitCode: ExitCode.Misuse,
+          output: "Unknown command. Run 'qodex --help' for usage.",
+        };
+    }
+  } finally {
+    if (progressEnabled) {
+      endProgress(true);
+    }
   }
 }
 
@@ -143,7 +184,15 @@ export async function main(argv: string[]): Promise<number> {
     return ExitCode.Success;
   }
 
-  const result = await runCommand(parsed);
+  const config = await loadConfig(parsed.configPath ?? process.cwd());
+
+  // Apply offline mode from CLI flag or config
+  if (parsed.offline ?? config.cli?.offline) {
+    // Set env var for downstream use
+    process.env.QODEX_OFFLINE = "true";
+  }
+
+  const result = await runCommand(parsed, config);
 
   if (result.output) {
     if (parsed.format === "json") {

@@ -1,3 +1,4 @@
+import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
 import { formatJson } from "../output";
@@ -5,7 +6,11 @@ import { formatJson } from "../output";
 export async function cmdVersions(
   args: string[],
   format: OutputFormat | undefined,
+  config: QodexConfig,
+  progressEnabled: boolean,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
+  void config;
+  void progressEnabled;
   const packageName = args[0];
   if (!packageName) {
     return {

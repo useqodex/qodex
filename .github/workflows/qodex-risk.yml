@@ -1,0 +1,78 @@
+name: Qodex Risk Analysis
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 2 * * *" # Daily at 2 AM
+
+permissions:
+  contents: read
+  security-events: write # For SARIF upload if needed
+
+jobs:
+  risk:
+    name: Analyze Dependency Risks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Required for PR base/head comparison
+
+      - name: Run Qodex Risk Analysis
+        id: qodex-risk
+        uses: ./
+        with:
+          mode: risk
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fail-on-risk: true
+          risk-min-severity: moderate
+
+      - name: Upload risk results
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-risk-result
+          path: risk-result.json
+          retention-days: 30
+
+      - name: Comment on PR with risk summary
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync('risk-result.json', 'utf8'));
+
+            const summary = result.summary;
+            const findings = result.findings;
+
+            let body = `## Qodex Risk Analysis Summary\n\n`;
+            body += `**Scanned Packages:** ${summary.scannedPackages}\n`;
+            body += `**Advisories Found:** ${summary.advisoriesFound}\n`;
+            body += `**Total Findings:** ${summary.totalFindings}\n`;
+            body += `**Policy Violations:** ${summary.policyViolations}\n\n`;
+
+            if (findings.length > 0) {
+              body += `### Findings\n\n`;
+              body += `| Package | Severity | Advisory | Title |\n`;
+              body += `|---------|----------|----------|-------|\n`;
+              
+              for (const finding of findings.slice(0, 20)) {
+                body += `| ${finding.packageIdentity.name} | ${finding.severity} | ${finding.advisoryId} | ${finding.title?.substring(0, 80) || 'N/A'} |\n`;
+              }
+              
+              if (findings.length > 20) {
+                body += `\n... and ${findings.length - 20} more findings\n`;
+              }
+            } else {
+              body += `✅ No risk findings detected.\n`;
+            }
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });

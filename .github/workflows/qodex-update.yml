@@ -1,0 +1,67 @@
+name: Qodex Dependency Update
+on:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: "Update strategy"
+        type: choice
+        required: true
+        default: "compatible"
+        options:
+          - compatible
+          - latest
+          - major
+      dry-run:
+        description: "Run in dry-run mode"
+        type: boolean
+        required: true
+        default: true
+  schedule:
+    - cron: "0 3 * * 0" # Weekly on Sunday 3 AM
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Plan Dependency Updates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Run Qodex Update Planner
+        id: qodex-update
+        uses: ./
+        with:
+          mode: update
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          update-strategy: ${{ github.event.inputs.strategy || 'compatible' }}
+          dry-run: ${{ github.event.inputs.dry-run || 'true' }}
+
+      - name: Upload update plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-update-plan
+          path: update-result.json
+          retention-days: 14
+
+      - name: Create PR with updates
+        if: github.event.inputs.dry-run != 'true' && steps.qodex-update.outputs.exit-code == '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(deps): update dependencies via Qodex"
+          title: "chore(deps): update dependencies via Qodex"
+          body: |
+            This PR contains dependency updates planned by Qodex.
+
+            **Strategy:** ${{ github.event.inputs.strategy || 'compatible' }}
+
+            See the update plan artifact for details.
+          branch: qodex/dependency-updates
+          delete-branch: true

@@ -1,0 +1,111 @@
+name: Qodex Full Pipeline
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1" # Weekly Monday 4 AM
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  scan:
+    name: Scan Dependencies
+    runs-on: ubuntu-latest
+    outputs:
+      scan-result: ${{ steps.qodex-scan.outputs.scan-result }}
+      exit-code: ${{ steps.qodex-scan.outputs.exit-code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Qodex Scan
+        id: qodex-scan
+        uses: ./
+        with:
+          mode: scan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload scan results
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-scan-result
+          path: scan-result.json
+          retention-days: 7
+
+  risk:
+    name: Analyze Risks
+    runs-on: ubuntu-latest
+    needs: scan
+    outputs:
+      risk-result: ${{ steps.qodex-risk.outputs.risk-result }}
+      exit-code: ${{ steps.qodex-risk.outputs.exit-code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Qodex Risk Analysis
+        id: qodex-risk
+        uses: ./
+        with:
+          mode: risk
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fail-on-risk: true
+          risk-min-severity: moderate
+
+      - name: Upload risk results
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-risk-result
+          path: risk-result.json
+          retention-days: 30
+
+  update:
+    name: Plan Updates
+    runs-on: ubuntu-latest
+    needs: [scan, risk]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Run Qodex Update Planner
+        id: qodex-update
+        uses: ./
+        with:
+          mode: update
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          update-strategy: compatible
+          dry-run: true
+
+      - name: Upload update plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodex-update-plan
+          path: update-result.json
+          retention-days: 14
+
+      - name: Create update PR
+        if: steps.qodex-update.outputs.exit-code == '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(deps): update dependencies via Qodex"
+          title: "chore(deps): update dependencies via Qodex"
+          body: |
+            This PR contains dependency updates planned by Qodex.
+
+            **Strategy:** compatible (dry-run)
+
+            See the update plan artifact for details.
+          branch: qodex/dependency-updates
+          delete-branch: true

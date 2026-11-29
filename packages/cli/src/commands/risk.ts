@@ -1,6 +1,7 @@
 import type { RepositorySnapshot } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
 import { DEFAULT_POLICIES, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
+import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
 import { formatJson } from "../output";
@@ -8,7 +9,11 @@ import { formatJson } from "../output";
 export async function cmdRisk(
   args: string[],
   format: OutputFormat | undefined,
+  config: QodexConfig,
+  progressEnabled: boolean,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
+  void config;
+  void progressEnabled;
   const startPath = args[0] ?? process.cwd();
 
   // Discover dependencies

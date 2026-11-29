@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "declarationDir": "dist/types",
+    "noEmit": false,
+    "composite": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
+  },
+  "references": [
+    { "path": "../domain" },
+    { "path": "../registry" },
+    { "path": "../graph" },
+    { "path": "../updates" },
+    { "path": "../risk" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "*.test.ts", "scripts/**"]
+}
