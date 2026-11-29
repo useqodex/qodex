@@ -1,6 +1,6 @@
 // Go execution backend (go get)
 
-import type { UpdateEntry } from "@qodex/domain";
+import type { BackendUpdateEntry } from "./index";
 
 export interface GoExecutionOptions {
   workingDirectory: string;
@@ -20,7 +20,7 @@ export interface ExecutionResult {
  * Uses `go get <package>@<version>` which updates go.mod and go.sum.
  */
 export async function executeGoUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: GoExecutionOptions,
 ): Promise<ExecutionResult> {
   const versionSpec = `${entry.packageIdentity.name}@${entry.toVersion}`;
@@ -67,7 +67,7 @@ export async function executeGoModTidy(options: GoExecutionOptions): Promise<Exe
  * go get can take multiple package@version arguments.
  */
 export async function executeGoBatchUpdate(
-  entries: UpdateEntry[],
+  entries: BackendUpdateEntry[],
   options: GoExecutionOptions,
 ): Promise<ExecutionResult[]> {
   if (entries.length === 0) return [];
@@ -146,12 +146,13 @@ async function executeCommand(
       output: stdout,
       error: stderr || undefined,
     } as ExecutionResult;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const error = err as { stdout?: string; stderr?: string; message?: string };
     return {
       success: false,
       command,
-      output: err.stdout || "",
-      error: err.stderr || err.message,
+      output: error.stdout || "",
+      error: error.stderr || error.message,
     } as ExecutionResult;
   }
 }

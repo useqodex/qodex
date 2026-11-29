@@ -14,7 +14,8 @@
     { "path": "../registry" },
     { "path": "../graph" },
     { "path": "../updates" },
-    { "path": "../risk" }
+    { "path": "../risk" },
+    { "path": "../reporting" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "*.test.ts", "scripts/**"]

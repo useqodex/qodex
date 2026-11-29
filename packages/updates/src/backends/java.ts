@@ -1,6 +1,6 @@
 // Java execution backend (Maven/Gradle)
 
-import type { UpdateEntry } from "@qodex/domain";
+import type { BackendUpdateEntry } from "./index";
 
 export type JavaBuildTool = "maven" | "gradle";
 
@@ -22,7 +22,7 @@ export interface ExecutionResult {
  * Executes a Java dependency update based on the detected build tool.
  */
 export async function executeJavaUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: JavaExecutionOptions,
 ): Promise<ExecutionResult> {
   const buildTool = options.buildTool ?? (await detectJavaBuildTool(options.workingDirectory));
@@ -42,7 +42,7 @@ export async function executeJavaUpdate(
  * For a specific version, we'd typically use versions:set or manually edit pom.xml.
  */
 async function executeMavenUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: JavaExecutionOptions,
 ): Promise<ExecutionResult> {
   // Maven doesn't have a simple CLI to update a single dependency version
@@ -86,7 +86,7 @@ async function executeMavenUpdate(
  * Using Gradle's dependency management or the versions plugin.
  */
 async function executeGradleUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: JavaExecutionOptions,
 ): Promise<ExecutionResult> {
   const gradleCmd = options.gradleWrapper ? "./gradlew" : "gradle";
@@ -107,7 +107,7 @@ async function executeGradleUpdate(
   const command = [
     gradleCmd,
     "dependencyUpdates",
-    "-Drevision=${entry.toVersion}",
+    `-Drevision=${entry.toVersion}`,
     `-Pgroup=${groupId}`,
     `-Partifact=${artifactId}`,
   ];
@@ -164,7 +164,7 @@ export async function executeGradleInstall(
  * Executes batch update for multiple packages.
  */
 export async function executeJavaBatchUpdate(
-  entries: UpdateEntry[],
+  entries: BackendUpdateEntry[],
   options: JavaExecutionOptions,
 ): Promise<ExecutionResult[]> {
   if (entries.length === 0) return [];
@@ -264,12 +264,13 @@ async function executeCommand(
       output: stdout,
       error: stderr || undefined,
     } as ExecutionResult;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const error = err as { stdout?: string; stderr?: string; message?: string };
     return {
       success: false,
       command,
-      output: err.stdout || "",
-      error: err.stderr || err.message,
+      output: error.stdout || "",
+      error: error.stderr || error.message,
     } as ExecutionResult;
   }
 }

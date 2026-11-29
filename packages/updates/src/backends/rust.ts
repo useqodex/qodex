@@ -1,6 +1,6 @@
 // Rust execution backend (cargo)
 
-import type { UpdateEntry } from "@qodex/domain";
+import type { BackendUpdateEntry } from "./index";
 
 export interface CargoExecutionOptions {
   workingDirectory: string;
@@ -22,7 +22,7 @@ export interface ExecutionResult {
  * The typical workflow is to edit Cargo.toml then run cargo update.
  */
 export async function executeCargoUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: CargoExecutionOptions,
 ): Promise<ExecutionResult> {
   const command = [
@@ -77,7 +77,7 @@ export async function executeCargoInstall(
  * Cargo update can take multiple -p flags.
  */
 export async function executeCargoBatchUpdate(
-  entries: UpdateEntry[],
+  entries: BackendUpdateEntry[],
   options: CargoExecutionOptions,
 ): Promise<ExecutionResult[]> {
   if (entries.length === 0) return [];
@@ -180,12 +180,13 @@ async function executeCommand(
       output: stdout,
       error: stderr || undefined,
     } as ExecutionResult;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const error = err as { stdout?: string; stderr?: string; message?: string };
     return {
       success: false,
       command,
-      output: err.stdout || "",
-      error: err.stderr || err.message,
+      output: error.stdout || "",
+      error: error.stderr || error.message,
     } as ExecutionResult;
   }
 }

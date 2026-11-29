@@ -1,0 +1,44 @@
+{
+  "name": "@qodex/reporting",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Professional reporting and output formatting for Qodex",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/types/cli.d.ts",
+      "import": "./dist/cli.js"
+    },
+    "./github": {
+      "types": "./dist/types/github.d.ts",
+      "import": "./dist/github.js"
+    },
+    "./mcp": {
+      "types": "./dist/types/mcp.d.ts",
+      "import": "./dist/mcp.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@qodex/domain": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

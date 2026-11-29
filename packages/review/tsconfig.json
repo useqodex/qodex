@@ -14,7 +14,8 @@
     { "path": "../ci" },
     { "path": "../intelligence" },
     { "path": "../risk" },
-    { "path": "../updates" }
+    { "path": "../updates" },
+    { "path": "../reporting" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]

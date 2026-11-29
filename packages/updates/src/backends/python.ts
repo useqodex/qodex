@@ -1,6 +1,6 @@
 // Python execution backend (pip, poetry, pdm)
 
-import type { UpdateEntry } from "@qodex/domain";
+import type { BackendUpdateEntry } from "./index";
 
 export type PythonPackageManager = "pip" | "poetry" | "pdm";
 
@@ -22,7 +22,7 @@ export interface ExecutionResult {
  * Executes a Python package update based on the detected package manager.
  */
 export async function executePythonUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: PythonExecutionOptions,
 ): Promise<ExecutionResult> {
   const pkgManager =
@@ -42,7 +42,7 @@ export async function executePythonUpdate(
  * Executes pip install --upgrade for a package.
  */
 async function executePipUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: PythonExecutionOptions,
 ): Promise<ExecutionResult> {
   const versionSpec = `${entry.packageIdentity.name}==${entry.toVersion}`;
@@ -68,7 +68,7 @@ async function executePipUpdate(
  * Executes poetry add for a package.
  */
 async function executePoetryUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: PythonExecutionOptions,
 ): Promise<ExecutionResult> {
   const versionSpec = `${entry.packageIdentity.name}@${entry.toVersion}`;
@@ -89,7 +89,7 @@ async function executePoetryUpdate(
  * Executes pdm add for a package.
  */
 async function executePdmUpdate(
-  entry: UpdateEntry,
+  entry: BackendUpdateEntry,
   options: PythonExecutionOptions,
 ): Promise<ExecutionResult> {
   const versionSpec = `${entry.packageIdentity.name}==${entry.toVersion}`;
@@ -144,7 +144,7 @@ export async function executePythonInstall(
  * Executes batch update for multiple packages.
  */
 export async function executePythonBatchUpdate(
-  entries: UpdateEntry[],
+  entries: BackendUpdateEntry[],
   options: PythonExecutionOptions,
 ): Promise<ExecutionResult[]> {
   if (entries.length === 0) return [];
@@ -275,12 +275,13 @@ async function executeCommand(
       output: stdout,
       error: stderr || undefined,
     } as ExecutionResult;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const error = err as { stdout?: string; stderr?: string; message?: string };
     return {
       success: false,
       command,
-      output: err.stdout || "",
-      error: err.stderr || err.message,
+      output: error.stdout || "",
+      error: error.stderr || error.message,
     } as ExecutionResult;
   }
 }

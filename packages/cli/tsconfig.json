@@ -10,7 +10,8 @@
     { "path": "../domain" },
     { "path": "../registry" },
     { "path": "../graph" },
-    { "path": "../updates" }
+    { "path": "../updates" },
+    { "path": "../reporting" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "*.test.ts"]

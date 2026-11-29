@@ -1,5 +1,5 @@
-import type { DependencyRecord, PackageIdentity } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
+import { buildScanReport, renderCLI, type ScanReportData } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -16,6 +16,7 @@ export async function cmdScan(
   void config;
   void progressEnabled;
   const startPath = args[0] ?? process.cwd();
+  const startTime = Date.now();
 
   let result: ReturnType<typeof discoverDependencies>;
   try {
@@ -28,71 +29,44 @@ export async function cmdScan(
     };
   }
 
-  const outputData = {
-    command: "scan",
+  const reportData: ScanReportData = {
     repository: result.repository,
-    summary: {
-      totalPackages: result.identities.length,
-      totalRecords: result.records.length,
-      hasLockfile: result.repository.hasLockfile,
-      workspaces: result.repository.workspaces,
-    },
     identities: result.identities,
     records: result.records,
     errors: result.errors,
+    execution: {
+      version: "0.1.0",
+      commitSha: "local",
+      branch: "local",
+      startTime: new Date(startTime).toISOString(),
+      durationMs: Date.now() - startTime,
+      mode: "scan",
+    },
   };
 
-  const output = format === "json" ? formatJson(outputData) : renderScanMarkdown(outputData);
+  const report = buildScanReport(reportData);
+
+  let output: string;
+  if (format === "json") {
+    output = formatJson({
+      command: "scan",
+      repository: result.repository,
+      summary: {
+        totalPackages: result.identities.length,
+        totalRecords: result.records.length,
+        hasLockfile: result.repository.hasLockfile,
+        workspaces: result.repository.workspaces,
+      },
+      identities: result.identities,
+      records: result.records,
+      errors: result.errors,
+    });
+  } else {
+    output = renderCLI(report, { useColor: true, verbose: true });
+  }
 
   return {
     exitCode: result.errors.length > 0 ? ExitCode.ValidationError : ExitCode.Success,
     output,
   };
-}
-
-function renderScanMarkdown(data: {
-  command: string;
-  repository: {
-    path: string;
-    packageJsonPath: string;
-    packageLockPath: string | undefined;
-    hasLockfile: boolean;
-    workspaces: { enabled: boolean; patterns: string[] };
-  };
-  summary: {
-    totalPackages: number;
-    totalRecords: number;
-    hasLockfile: boolean;
-    workspaces: { enabled: boolean; patterns: string[] };
-  };
-  identities: PackageIdentity[];
-  records: DependencyRecord[];
-  errors: string[];
-}): string {
-  const lines: string[] = [];
-  lines.push(`# Dependency Scan Results`);
-  lines.push(``);
-  lines.push(`## Repository`);
-  lines.push(`- Path: ${data.repository.path}`);
-  lines.push(`- Manifest: ${data.repository.packageJsonPath}`);
-  lines.push(`- Lockfile: ${data.repository.packageLockPath ?? "none"}`);
-  lines.push(`- Workspaces: ${data.repository.workspaces.enabled ? "enabled" : "disabled"}`);
-  lines.push(``);
-  lines.push(`## Summary`);
-  lines.push(`- Total packages: ${data.summary.totalPackages}`);
-  lines.push(`- Total records: ${data.summary.totalRecords}`);
-  lines.push(`- Has lockfile: ${data.summary.hasLockfile}`);
-  lines.push(``);
-  lines.push(`## Packages`);
-  for (const identity of data.identities) {
-    lines.push(`- ${identity.canonicalId} (${identity.ecosystem}:${identity.name})`);
-  }
-  if (data.errors.length > 0) {
-    lines.push(``);
-    lines.push(`## Errors`);
-    for (const error of data.errors) {
-      lines.push(`- ${error}`);
-    }
-  }
-  return lines.join("\n");
 }

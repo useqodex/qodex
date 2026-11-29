@@ -23,40 +23,46 @@ export interface ExecutionResult {
 }
 
 /**
+ * Simplified update entry for backend execution.
+ * Contains only the fields needed by execution backends.
+ */
+export interface BackendUpdateEntry {
+  executionBackend: ExecutionBackend;
+  packageIdentity: { name: string };
+  toVersion: string;
+}
+
+/**
  * Executes an update using the appropriate backend for the given entry.
  */
 export async function executeUpdate(
-  entry: {
-    executionBackend: ExecutionBackend;
-    packageIdentity: { name: string };
-    toVersion: string;
-  },
+  entry: BackendUpdateEntry,
   options: BackendExecutionOptions,
 ): Promise<ExecutionResult> {
   switch (entry.executionBackend) {
     case "pnpm": {
       const { executePnpmUpdate } = await import("./pnpm");
-      return executePnpmUpdate(entry as any, options);
+      return executePnpmUpdate(entry, options);
     }
     case "yarn": {
       const { executeYarnUpdate } = await import("./yarn");
-      return executeYarnUpdate(entry as any, options);
+      return executeYarnUpdate(entry, options);
     }
     case "python": {
       const { executePythonUpdate } = await import("./python");
-      return executePythonUpdate(entry as any, options);
+      return executePythonUpdate(entry, options);
     }
     case "rust": {
       const { executeCargoUpdate } = await import("./rust");
-      return executeCargoUpdate(entry as any, options);
+      return executeCargoUpdate(entry, options);
     }
     case "go": {
       const { executeGoUpdate } = await import("./go");
-      return executeGoUpdate(entry as any, options);
+      return executeGoUpdate(entry, options);
     }
     case "java": {
       const { executeJavaUpdate } = await import("./java");
-      return executeJavaUpdate(entry as any, options);
+      return executeJavaUpdate(entry, options);
     }
     default:
       // Fallback to npm-style execution
@@ -68,17 +74,13 @@ export async function executeUpdate(
  * Executes batch updates using the appropriate backend.
  */
 export async function executeBatchUpdate(
-  entries: Array<{
-    executionBackend: ExecutionBackend;
-    packageIdentity: { name: string };
-    toVersion: string;
-  }>,
+  entries: BackendUpdateEntry[],
   options: BackendExecutionOptions,
 ): Promise<ExecutionResult[]> {
   if (entries.length === 0) return [];
 
   // Group by backend
-  const byBackend = new Map<ExecutionBackend, typeof entries>();
+  const byBackend = new Map<ExecutionBackend, BackendUpdateEntry[]>();
   for (const entry of entries) {
     const existing = byBackend.get(entry.executionBackend);
     if (existing) {
@@ -96,32 +98,32 @@ export async function executeBatchUpdate(
     switch (backend) {
       case "pnpm": {
         const { executePnpmBatchUpdate } = await import("./pnpm");
-        backendResults = await executePnpmBatchUpdate(backendEntries as any, options);
+        backendResults = await executePnpmBatchUpdate(backendEntries, options);
         break;
       }
       case "yarn": {
         const { executeYarnBatchUpdate } = await import("./yarn");
-        backendResults = await executeYarnBatchUpdate(backendEntries as any, options);
+        backendResults = await executeYarnBatchUpdate(backendEntries, options);
         break;
       }
       case "python": {
         const { executePythonBatchUpdate } = await import("./python");
-        backendResults = await executePythonBatchUpdate(backendEntries as any, options);
+        backendResults = await executePythonBatchUpdate(backendEntries, options);
         break;
       }
       case "rust": {
         const { executeCargoBatchUpdate } = await import("./rust");
-        backendResults = await executeCargoBatchUpdate(backendEntries as any, options);
+        backendResults = await executeCargoBatchUpdate(backendEntries, options);
         break;
       }
       case "go": {
         const { executeGoBatchUpdate } = await import("./go");
-        backendResults = await executeGoBatchUpdate(backendEntries as any, options);
+        backendResults = await executeGoBatchUpdate(backendEntries, options);
         break;
       }
       case "java": {
         const { executeJavaBatchUpdate } = await import("./java");
-        backendResults = await executeJavaBatchUpdate(backendEntries as any, options);
+        backendResults = await executeJavaBatchUpdate(backendEntries, options);
         break;
       }
       default:
@@ -270,12 +272,13 @@ async function executeCommand(
       output: stdout,
       error: stderr || undefined,
     } as ExecutionResult;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const error = err as { stdout?: string; stderr?: string; message?: string };
     return {
       success: false,
       command,
-      output: err.stdout || "",
-      error: err.stderr || err.message,
+      output: error.stdout || "",
+      error: error.stderr || error.message,
     } as ExecutionResult;
   }
 }

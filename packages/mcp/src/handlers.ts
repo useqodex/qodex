@@ -3,12 +3,9 @@
 import type {
   CiFinding,
   DependencyRecord,
-  FailedUpdate,
-  PackageIdentity,
   RepositorySnapshot,
   RiskFinding,
   RiskSeverity,
-  UpdateEntry,
   UpdatePlan,
   UpdateResult,
 } from "@qodex/domain";

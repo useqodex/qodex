@@ -1,0 +1,183 @@
+name: Qodex / Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g., 1.0.0)"
+        type: string
+        required: true
+      release-type:
+        description: "Release type"
+        type: choice
+        required: true
+        default: "minor"
+        options:
+          - major
+          - minor
+          - patch
+          - prerelease
+      draft:
+        description: "Create as draft release"
+        type: boolean
+        required: true
+        default: true
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "npm"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Qodex packages
+        run: npm run build
+
+      - name: Run type checks
+        run: npm run check-types
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Run tests
+        run: npm run test
+
+      - name: Get current version
+        id: current-version
+        run: |
+          CURRENT_VERSION=$(node -p "require('./package.json').version")
+          echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+
+      - name: Determine new version
+        id: new-version
+        run: |
+          CURRENT_VERSION="${{ steps.current-version.outputs.version }}"
+          RELEASE_TYPE="${{ github.event.inputs.release-type }}"
+
+          # Parse current version
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
+          PATCH=${PATCH%%-*}
+
+          case "$RELEASE_TYPE" in
+            major)
+              NEW_VERSION="$((MAJOR + 1)).0.0"
+              ;;
+            minor)
+              NEW_VERSION="${MAJOR}.$((MINOR + 1)).0"
+              ;;
+            patch)
+              NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+              ;;
+            prerelease)
+              NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}-rc.1"
+              ;;
+          esac
+
+          # Override with manual version if provided
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            NEW_VERSION="${{ github.event.inputs.version }}"
+          fi
+
+          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "previous_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+
+      - name: Update package versions
+        run: |
+          npm version ${{ steps.new-version.outputs.version }} --no-git-tag-version --workspaces --include-workspace-root
+
+      - name: Build with new versions
+        run: npm run build
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          PREVIOUS_VERSION="${{ steps.new-version.outputs.previous_version }}"
+          NEW_VERSION="${{ steps.new-version.outputs.version }}"
+
+          # Generate changelog from commits
+          CHANGELOG=$(git log --pretty=format:"- %s (%h)" "${PREVIOUS_VERSION}..HEAD" 2>/dev/null || git log --pretty=format:"- %s (%h)" -n 50)
+
+          # Categorize changes
+          FEATURES=$(echo "$CHANGELOG" | grep -E "^\- (feat|feature)" | head -20 || true)
+          FIXES=$(echo "$CHANGELOG" | grep -E "^\- (fix|bug)" | head -20 || true)
+          IMPROVEMENTS=$(echo "$CHANGELOG" | grep -E "^\- (refactor|perf|improve)" | head -20 || true)
+          DOCS=$(echo "$CHANGELOG" | grep -E "^\- (docs|doc)" | head -20 || true)
+          DEPS=$(echo "$CHANGELOG" | grep -E "^\- (deps|dependency)" | head -20 || true)
+          BREAKING=$(echo "$CHANGELOG" | grep -E "^\-.*BREAKING|^\-.*breaking" | head -20 || true)
+          SECURITY=$(echo "$CHANGELOG" | grep -E "^\- (security|sec)" | head -20 || true)
+          OTHER=$(echo "$CHANGELOG" | grep -vE "^\- (feat|feature|fix|bug|refactor|perf|improve|docs|doc|deps|dependency|security|sec)" | head -20 || true)
+
+          # Create structured changelog
+          {
+            echo "# Qodex v${NEW_VERSION}"
+            echo ""
+            [ -n "$FEATURES" ] && { echo "## ✨ New Features"; echo "$FEATURES"; echo ""; }
+            [ -n "$IMPROVEMENTS" ] && { echo "## 🔧 Improvements"; echo "$IMPROVEMENTS"; echo ""; }
+            [ -n "$FIXES" ] && { echo "## 🐛 Bug Fixes"; echo "$FIXES"; echo ""; }
+            [ -n "$SECURITY" ] && { echo "## 🔒 Security"; echo "$SECURITY"; echo ""; }
+            [ -n "$BREAKING" ] && { echo "## ⚠️ Breaking Changes"; echo "$BREAKING"; echo ""; }
+            [ -n "$DEPS" ] && { echo "## 📦 Dependencies"; echo "$DEPS"; echo ""; }
+            [ -n "$DOCS" ] && { echo "## 📚 Documentation"; echo "$DOCS"; echo ""; }
+            [ -n "$OTHER" ] && { echo "## 📝 Other Changes"; echo "$OTHER"; echo ""; }
+          } > changelog.md
+
+          cat changelog.md
+          echo "changelog<<EOF" >> $GITHUB_OUTPUT
+          cat changelog.md >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Create release commit
+        run: |
+          git config user.name "qodex-bot"
+          git config user.email "qodex@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: release v${{ steps.new-version.outputs.version }}" || true
+
+      - name: Create git tag
+        run: |
+          git tag -a "v${{ steps.new-version.outputs.version }}" -m "Release v${{ steps.new-version.outputs.version }}"
+
+      - name: Push changes
+        run: |
+          git push origin HEAD:${{ github.ref_name }}
+          git push origin "v${{ steps.new-version.outputs.version }}"
+
+      - name: Publish to npm
+        if: github.event.inputs.draft != 'true'
+        run: npm publish --workspaces --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.new-version.outputs.version }}
+          name: Qodex v${{ steps.new-version.outputs.version }}
+          body: ${{ steps.changelog.outputs.changelog }}
+          draft: ${{ github.event.inputs.draft }}
+          prerelease: ${{ github.event.inputs.prerelease }}
+          generate_release_notes: false

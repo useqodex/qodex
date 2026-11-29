@@ -28,7 +28,8 @@
       "@qodex/updates": ["packages/updates/src"],
       "@qodex/pr": ["packages/pr/src"],
       "@qodex/ci": ["packages/ci/src"],
-      "@qodex/intelligence": ["packages/intelligence/src"]
+      "@qodex/intelligence": ["packages/intelligence/src"],
+      "@qodex/reporting": ["packages/reporting/src"]
     }
   },
   "exclude": ["node_modules", "dist", "build", "coverage", ".next"]

@@ -1,16 +1,13 @@
 import type {
-  Conflict,
   DependencyRecord,
   Eligibility,
-  Exclusion,
   ReleaseChannel,
   RepositorySnapshot,
   UpdateCandidate,
-  UpdateEntry,
-  UpdateGroup,
   UpdateType,
 } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
+import { buildUpdateReport, renderCLI, type UpdateReportData } from "@qodex/reporting";
 import {
   defaultStrategyConfig,
   executeUpdatePlan,
@@ -245,91 +242,6 @@ async function fetchUpdateCandidates(
   return candidates;
 }
 
-function renderUpdateMarkdown(data: {
-  command: string;
-  dryRun: boolean;
-  strategy: string;
-  planId: string;
-  generatedAt: string;
-  summary: {
-    totalUpdates: number;
-    byType: Record<string, number>;
-    requiresApproval: number;
-    conflicts: number;
-    exclusions: number;
-  };
-  updates: UpdateEntry[];
-  groups: UpdateGroup[];
-  conflicts: Conflict[];
-  exclusions: Exclusion[];
-  warnings: string[];
-  validationRequirements: string[];
-  errors: string[];
-}): string {
-  const lines: string[] = [];
-  lines.push(`# Dependency Update Plan`);
-  lines.push(``);
-  lines.push(`- Plan ID: ${data.planId}`);
-  lines.push(`- Generated at: ${data.generatedAt}`);
-  lines.push(`- Strategy: ${data.strategy}`);
-  lines.push(`- Dry run: ${data.dryRun}`);
-  lines.push(``);
-  lines.push(`## Summary`);
-  lines.push(`- Total updates: ${data.summary.totalUpdates}`);
-  lines.push(`- Requires approval: ${data.summary.requiresApproval}`);
-  lines.push(`- Conflicts: ${data.summary.conflicts}`);
-  lines.push(`- Exclusions: ${data.summary.exclusions}`);
-  lines.push(``);
-  lines.push(`### By type`);
-  for (const [type, count] of Object.entries(data.summary.byType)) {
-    lines.push(`- ${type}: ${count}`);
-  }
-  lines.push(``);
-  lines.push(`## Updates`);
-  for (const update of data.updates) {
-    const approvalMarker = update.requiresApproval ? " [REQUIRES APPROVAL]" : "";
-    lines.push(
-      `- ${update.packageIdentity.name}: ${update.fromVersion} -> ${update.toVersion} (${update.updateType})${approvalMarker}`,
-    );
-  }
-  if (data.conflicts.length > 0) {
-    lines.push(``);
-    lines.push(`## Conflicts`);
-    for (const conflict of data.conflicts) {
-      lines.push(`- ${conflict.reason}`);
-    }
-  }
-  if (data.exclusions.length > 0) {
-    lines.push(``);
-    lines.push(`## Exclusions`);
-    for (const exclusion of data.exclusions) {
-      lines.push(`- ${exclusion.packageIdentity.name}: ${exclusion.reason}`);
-    }
-  }
-  if (data.warnings.length > 0) {
-    lines.push(``);
-    lines.push(`## Warnings`);
-    for (const warning of data.warnings) {
-      lines.push(`- ${warning}`);
-    }
-  }
-  if (data.validationRequirements.length > 0) {
-    lines.push(``);
-    lines.push(`## Validation Requirements`);
-    for (const req of data.validationRequirements) {
-      lines.push(`- ${req}`);
-    }
-  }
-  if (data.errors.length > 0) {
-    lines.push(``);
-    lines.push(`## Errors`);
-    for (const error of data.errors) {
-      lines.push(`- ${error}`);
-    }
-  }
-  return lines.join("\n");
-}
-
 export async function cmdUpdate(
   args: string[],
   format: OutputFormat | undefined,
@@ -341,6 +253,7 @@ export async function cmdUpdate(
   void progressEnabled;
   const options = parseUpdateArgs(args, dryRun);
   const outputFormat = options.format ?? format;
+  const startTime = Date.now();
 
   let discovery: ReturnType<typeof discoverDependencies>;
   try {
@@ -396,7 +309,7 @@ export async function cmdUpdate(
           error: string;
         }>;
         lockfileRegenerated: boolean;
-        error: string | undefined;
+        error?: string;
       }
     | undefined;
 
@@ -412,12 +325,11 @@ export async function cmdUpdate(
       appliedUpdates: result.appliedUpdates,
       failedUpdates: result.failedUpdates,
       lockfileRegenerated: result.lockfileRegenerated,
-      error: result.error,
+      ...(result.error !== undefined ? { error: result.error } : {}),
     };
   }
 
-  const outputData = {
-    command: "update",
+  const reportData: UpdateReportData = {
     strategy: strategyConfig.strategy,
     dryRun,
     planId: plan.planId,
@@ -430,11 +342,23 @@ export async function cmdUpdate(
     warnings: plan.warnings,
     validationRequirements: plan.validationRequirements,
     errors: discovery.errors,
-    execution: executionResult,
+    ...(executionResult ? { execution: executionResult } : {}),
+    executionMeta: {
+      version: "0.1.0",
+      commitSha: "local",
+      branch: "local",
+      startTime: new Date(startTime).toISOString(),
+      durationMs: Date.now() - startTime,
+      mode: "update",
+    },
   };
 
+  const report = buildUpdateReport(reportData);
+
   const output =
-    outputFormat === "json" ? formatJson(outputData) : renderUpdateMarkdown(outputData);
+    outputFormat === "json"
+      ? formatJson(reportData)
+      : renderCLI(report, { useColor: true, verbose: true });
 
   let exitCode = discovery.errors.length > 0 ? ExitCode.ValidationError : ExitCode.Success;
   if (executionResult && !executionResult.success) {

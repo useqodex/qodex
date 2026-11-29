@@ -1,3 +1,4 @@
+import { buildCIRegressionReport, type CIRegressionReportData, renderCLI } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -11,15 +12,27 @@ export async function cmdCi(
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
-  const outputData = {
-    command: "ci",
-    message:
-      "CI engine not yet implemented. This will be available in Phase 9 (CI Regression Intelligence).",
-    args,
+  void args;
+
+  // Placeholder - will be implemented in Phase 9
+  const reportData: CIRegressionReportData = {
+    workflowRunId: "local",
+    failedChecks: [],
+    correlations: [],
+    execution: {
+      version: "0.1.0",
+      mode: "ci",
+      startTime: new Date().toISOString(),
+      durationMs: 0,
+    },
   };
 
+  const report = buildCIRegressionReport(reportData);
+
   const output =
-    format === "json" ? formatJson(outputData) : `# CI Analysis\n\n${outputData.message}`;
+    format === "json"
+      ? formatJson(reportData)
+      : renderCLI(report, { useColor: true, verbose: true });
 
   return { exitCode: ExitCode.Success, output };
 }

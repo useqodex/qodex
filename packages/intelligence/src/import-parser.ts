@@ -330,15 +330,15 @@ export function extractSymbols(
 }
 
 function hasExportModifier(node: ts.Node): boolean {
-  const modifiers = (node as any).modifiers;
+  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers;
   if (!modifiers) return false;
-  return modifiers.some((m: ts.Modifier) => m.kind === ts.SyntaxKind.ExportKeyword);
+  return modifiers.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 }
 
 function hasDefaultModifier(node: ts.Node): boolean {
-  const modifiers = (node as any).modifiers;
+  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers;
   if (!modifiers) return false;
-  return modifiers.some((m: ts.Modifier) => m.kind === ts.SyntaxKind.DefaultKeyword);
+  return modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
 }
 
 function getSignature(node: ts.Node, sourceFile: ts.SourceFile): string {

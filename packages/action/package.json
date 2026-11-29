@@ -22,7 +22,8 @@
     "@qodex/registry": "0.1.0",
     "@qodex/graph": "0.1.0",
     "@qodex/updates": "0.1.0",
-    "@qodex/risk": "0.1.0"
+    "@qodex/risk": "0.1.0",
+    "@qodex/reporting": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

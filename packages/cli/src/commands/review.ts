@@ -1,3 +1,4 @@
+import { buildReviewReport, type ReviewReportData, renderCLI } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -11,14 +12,32 @@ export async function cmdReview(
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
-  const outputData = {
-    command: "review",
-    message:
-      "Review engine not yet implemented. This will be available in Phase 11 (Code Review Engine).",
-    args,
+  void args;
+
+  // Placeholder - will be implemented in Phase 11
+  const reportData: ReviewReportData = {
+    totalFindings: 0,
+    findingsBySeverity: {},
+    findingsByCategory: {},
+    breakingChanges: [],
+    testImpacts: [],
+    riskScore: 0,
+    recommendation: "approve",
+    findings: [],
+    execution: {
+      version: "0.1.0",
+      mode: "review",
+      startTime: new Date().toISOString(),
+      durationMs: 0,
+    },
   };
 
-  const output = format === "json" ? formatJson(outputData) : `# Review\n\n${outputData.message}`;
+  const report = buildReviewReport(reportData);
+
+  const output =
+    format === "json"
+      ? formatJson(reportData)
+      : renderCLI(report, { useColor: true, verbose: true });
 
   return { exitCode: ExitCode.Success, output };
 }

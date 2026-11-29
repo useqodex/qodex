@@ -11,6 +11,21 @@ import type {
   UpdateType,
 } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
+import type { Severity } from "@qodex/reporting";
+import {
+  buildRiskReport,
+  buildScanReport,
+  buildUpdateReport,
+  type CheckAnnotation,
+  getCheckConclusion,
+  getCommentMarker,
+  type RiskReportData,
+  renderCheckRunOutput,
+  renderGitHubSummary,
+  renderPRComment,
+  type ScanReportData,
+  type UpdateReportData,
+} from "@qodex/reporting";
 import { defaultPolicies, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
 import {
   defaultStrategyConfig,
@@ -18,6 +33,23 @@ import {
   resolveTargetVersion,
   type UpdateStrategy,
 } from "@qodex/updates";
+
+function mapRiskSeverity(severity: RiskSeverity): Severity {
+  switch (severity) {
+    case "critical":
+      return "critical";
+    case "high":
+      return "high";
+    case "moderate":
+      return "moderate";
+    case "low":
+      return "low";
+    case "very-low":
+      return "info";
+    default:
+      return "info";
+  }
+}
 
 function mapStrategyToUpdateType(strategy: UpdateStrategy): UpdateType {
   switch (strategy) {
@@ -60,6 +92,7 @@ interface PRInfo {
   headSha: string | null;
   repoOwner: string;
   repoName: string;
+  prNumber?: number;
 }
 
 interface UpdateCandidate {
@@ -134,6 +167,7 @@ async function getPRInfo(token: string): Promise<PRInfo> {
       headSha: pr.head.sha,
       repoOwner: pr.base.repo.owner.login,
       repoName: pr.base.repo.name,
+      prNumber,
     };
   } catch (error) {
     core.warning(`Failed to fetch PR info: ${error}`);
@@ -182,11 +216,51 @@ function shouldRunOnFork(prInfo: PRInfo): boolean {
   return true;
 }
 
+function createGitHubContext(prInfo: PRInfo): {
+  repository?: string;
+  runId?: string;
+  runUrl?: string;
+  commitSha?: string;
+  prNumber?: number | undefined;
+  prUrl?: string | undefined;
+} {
+  return {
+    repository: `${prInfo.repoOwner}/${prInfo.repoName}`,
+    runId: github.context.runId?.toString(),
+    runUrl: `https://github.com/${prInfo.repoOwner}/${prInfo.repoName}/actions/runs/${github.context.runId}`,
+    commitSha: github.context.sha,
+    prNumber: prInfo.prNumber,
+    prUrl: prInfo.prNumber
+      ? `https://github.com/${prInfo.repoOwner}/${prInfo.repoName}/pull/${prInfo.prNumber}`
+      : undefined,
+  };
+}
+
 async function runScan(
   inputs: ActionInputs,
   prInfo: PRInfo,
-): Promise<{ output: string; exitCode: number }> {
+): Promise<{ output: string; exitCode: number; report: ScanReportData }> {
+  const startTime = Date.now();
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
+
+  const reportData: ScanReportData = {
+    repository: discoveryResult.repository,
+    identities: discoveryResult.identities,
+    records: discoveryResult.records,
+    errors: discoveryResult.errors,
+    execution: {
+      version: "0.1.0",
+      workflowRun: github.context.runId?.toString(),
+      commitSha: github.context.sha,
+      branch: github.context.ref.replace("refs/heads/", ""),
+      startTime: new Date(startTime).toISOString(),
+      durationMs: Date.now() - startTime,
+      mode: "scan",
+    },
+  };
+
+  const report = buildScanReport(reportData);
+  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
 
   const output = JSON.stringify({
     command: "scan",
@@ -209,13 +283,14 @@ async function runScan(
   });
 
   const exitCode = discoveryResult.errors.length > 0 ? 1 : 0;
-  return { output, exitCode };
+  return { output, exitCode, report: reportData };
 }
 
 async function runRisk(
   inputs: ActionInputs,
   prInfo: PRInfo,
-): Promise<{ output: string; exitCode: number }> {
+): Promise<{ output: string; exitCode: number; report: RiskReportData }> {
+  const startTime = Date.now();
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
 
   const riskConfig = defaultRiskConfig();
@@ -229,6 +304,38 @@ async function runRisk(
 
   const policyEvaluator = new PolicyEvaluator(defaultPolicies);
   const policyResult = policyEvaluator.evaluate(analysisResult.findings);
+
+  const reportData: RiskReportData = {
+    repository: discoveryResult.repository,
+    scannedPackages: analysisResult.scannedPackages,
+    advisoriesFound: analysisResult.advisoriesFound,
+    findings: analysisResult.findings.map((f) => ({ ...f, severity: mapRiskSeverity(f.severity) })),
+    policyEvaluation: {
+      matched: policyResult.matched.map((m) => ({
+        findingId: m.finding.findingId,
+        packageName: m.finding.packageIdentity.name,
+        severity: mapRiskSeverity(m.finding.severity),
+        policyId: m.policy.id,
+        policyName: m.policy.name,
+        failOnMatch: m.policy.failOnMatch,
+      })),
+      unmatchedCount: policyResult.unmatched.length,
+      shouldFail: policyResult.shouldFail,
+    },
+    errors: [...analysisResult.errors, ...discoveryResult.errors],
+    execution: {
+      version: "0.1.0",
+      workflowRun: github.context.runId?.toString(),
+      commitSha: github.context.sha,
+      branch: github.context.ref.replace("refs/heads/", ""),
+      startTime: new Date(startTime).toISOString(),
+      durationMs: Date.now() - startTime,
+      mode: "risk",
+    },
+  };
+
+  const report = buildRiskReport(reportData);
+  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
 
   const output = JSON.stringify({
     command: "risk",
@@ -263,13 +370,14 @@ async function runRisk(
   });
 
   const shouldFail = inputs.failOnRisk && policyResult.shouldFail;
-  return { output, exitCode: shouldFail ? 1 : 0 };
+  return { output, exitCode: shouldFail ? 1 : 0, report: reportData };
 }
 
 async function runUpdate(
   inputs: ActionInputs,
   prInfo: PRInfo,
-): Promise<{ output: string; exitCode: number }> {
+): Promise<{ output: string; exitCode: number; report: UpdateReportData }> {
+  const startTime = Date.now();
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
 
   // Create update candidates from records
@@ -324,6 +432,49 @@ async function runUpdate(
 
   const filteredCandidates = filterCandidates(candidates, strategyConfig);
 
+  const reportData: UpdateReportData = {
+    strategy,
+    dryRun: inputs.dryRun,
+    planId: `plan-${Date.now()}`,
+    generatedAt: now,
+    summary: {
+      totalUpdates: filteredCandidates.length,
+      byType: {
+        compatible: filteredCandidates.filter((c) => c.updateType === "patch").length,
+        minor: filteredCandidates.filter((c) => c.updateType === "minor").length,
+        major: filteredCandidates.filter((c) => c.updateType === "major").length,
+      },
+      requiresApproval: 0,
+      conflicts: 0,
+      exclusions: 0,
+    },
+    updates: filteredCandidates.map((c) => ({
+      packageIdentity: c.packageIdentity,
+      fromVersion: c.currentVersion,
+      toVersion: c.targetVersion,
+      updateType: c.updateType,
+      requiresApproval: false,
+    })),
+    groups: [],
+    conflicts: [],
+    exclusions: [],
+    warnings: [],
+    validationRequirements: [],
+    errors: discoveryResult.errors,
+    executionMeta: {
+      version: "0.1.0",
+      workflowRun: github.context.runId?.toString(),
+      commitSha: github.context.sha,
+      branch: github.context.ref.replace("refs/heads/", ""),
+      startTime: new Date(startTime).toISOString(),
+      durationMs: Date.now() - startTime,
+      mode: "update",
+    },
+  };
+
+  const report = buildUpdateReport(reportData);
+  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
+
   const output = JSON.stringify({
     command: "update",
     repository: discoveryResult.repository,
@@ -351,7 +502,108 @@ async function runUpdate(
     },
   });
 
-  return { output, exitCode: 0 };
+  return { output, exitCode: 0, report: reportData };
+}
+
+async function postPRComment(token: string, prNumber: number, body: string): Promise<void> {
+  const octokit = github.getOctokit(token);
+  const marker = getCommentMarker();
+
+  try {
+    // Search for existing Qodex comment
+    const { data: comments } = await octokit.rest.issues.listComments({
+      owner: github.context.repo.owner,
+      repo: github.context.repo.repo,
+      issue_number: prNumber,
+    });
+
+    const existingComment = comments.find(
+      (c) => c.body?.includes(marker) && c.user?.type === "Bot",
+    );
+
+    if (existingComment) {
+      // Update existing comment
+      await octokit.rest.issues.updateComment({
+        owner: github.context.repo.owner,
+        repo: github.context.repo.repo,
+        comment_id: existingComment.id,
+        body,
+      });
+      core.info("Updated existing Qodex PR comment");
+    } else {
+      // Create new comment
+      await octokit.rest.issues.createComment({
+        owner: github.context.repo.owner,
+        repo: github.context.repo.repo,
+        issue_number: prNumber,
+        body,
+      });
+      core.info("Created new Qodex PR comment");
+    }
+  } catch (error) {
+    core.warning(`Failed to post PR comment: ${error}`);
+  }
+}
+
+async function createCheckRun(
+  token: string,
+  name: string,
+  headSha: string,
+  output: { title: string; summary: string; text?: string; annotations?: CheckAnnotation[] },
+  conclusion:
+    | "success"
+    | "failure"
+    | "neutral"
+    | "cancelled"
+    | "skipped"
+    | "timed_out"
+    | "action_required",
+): Promise<void> {
+  const octokit = github.getOctokit(token);
+
+  try {
+    // Check if check run already exists
+    const { data: checks } = await octokit.rest.checks.listForRef({
+      owner: github.context.repo.owner,
+      repo: github.context.repo.repo,
+      ref: headSha,
+      check_name: name,
+      per_page: 1,
+    });
+
+    if (checks.check_runs.length > 0) {
+      // Update existing check run
+      const checkRun = checks.check_runs[0];
+      if (!checkRun) {
+        throw new Error("Expected check run to exist");
+      }
+      await octokit.rest.checks.update({
+        owner: github.context.repo.owner,
+        repo: github.context.repo.repo,
+        check_run_id: checkRun.id,
+        name,
+        head_sha: headSha,
+        status: "completed",
+        conclusion,
+        output,
+      });
+      core.info(`Updated check run: ${name}`);
+    } else {
+      // Create new check run
+      await octokit.rest.checks.create({
+        owner: github.context.repo.owner,
+        repo: github.context.repo.repo,
+        name,
+        head_sha: headSha,
+        status: "completed",
+        conclusion,
+        output,
+      });
+      core.info(`Created check run: ${name}`);
+    }
+  } catch (error) {
+    core.warning(`Failed to create/update check run: ${error}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -374,7 +626,11 @@ async function main(): Promise<void> {
       return;
     }
 
-    let result: { output: string; exitCode: number };
+    let result: {
+      output: string;
+      exitCode: number;
+      report: ScanReportData | RiskReportData | UpdateReportData;
+    };
 
     switch (inputs.mode) {
       case "scan":
@@ -396,8 +652,56 @@ async function main(): Promise<void> {
 
     core.setOutput("exit-code", result.exitCode.toString());
 
-    // Add Job Summary
-    await addJobSummary(inputs.mode, result);
+    // Add Job Summary using new reporting
+    const summary = renderGitHubSummary(
+      inputs.mode === "scan"
+        ? buildScanReport(result.report as ScanReportData)
+        : inputs.mode === "risk"
+          ? buildRiskReport(result.report as RiskReportData)
+          : buildUpdateReport(result.report as UpdateReportData),
+      { githubContext: createGitHubContext(prInfo) },
+    );
+
+    core.summary.addRaw(summary);
+    await core.summary.write({ overwrite: true });
+
+    // Post PR comment for risk and update modes
+    if (
+      prInfo.isPullRequest &&
+      prInfo.prNumber &&
+      (inputs.mode === "risk" || inputs.mode === "update")
+    ) {
+      const report =
+        inputs.mode === "risk"
+          ? buildRiskReport(result.report as RiskReportData)
+          : buildUpdateReport(result.report as UpdateReportData);
+      const prComment = renderPRComment(report, {
+        githubContext: createGitHubContext(prInfo),
+        reviewMode: "full",
+      });
+      await postPRComment(inputs.githubToken, prInfo.prNumber, prComment);
+    }
+
+    // Create GitHub Check Run
+    if (prInfo.isPullRequest) {
+      const report =
+        inputs.mode === "scan"
+          ? buildScanReport(result.report as ScanReportData)
+          : inputs.mode === "risk"
+            ? buildRiskReport(result.report as RiskReportData)
+            : buildUpdateReport(result.report as UpdateReportData);
+      const checkOutput = renderCheckRunOutput(report, {
+        githubContext: createGitHubContext(prInfo),
+      });
+      const conclusion = getCheckConclusion(report);
+      await createCheckRun(
+        inputs.githubToken,
+        `Qodex / ${inputs.mode.charAt(0).toUpperCase() + inputs.mode.slice(1)}`,
+        github.context.sha,
+        checkOutput,
+        conclusion,
+      );
+    }
 
     // Add workflow annotations for risk findings
     if (inputs.mode === "risk") {
@@ -410,113 +714,6 @@ async function main(): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     core.setFailed(`Action failed: ${message}`);
-  }
-}
-
-async function addJobSummary(
-  mode: string,
-  result: { output: string; exitCode: number },
-): Promise<void> {
-  try {
-    const data = JSON.parse(result.output);
-    const summary = core.summary;
-
-    summary.addHeading(`Qodex ${mode.charAt(0).toUpperCase() + mode.slice(1)} Results`, 2);
-    summary.addRaw(`**Exit Code:** ${result.exitCode}\n\n`);
-
-    if (mode === "scan") {
-      summary.addHeading("Scan Summary", 3);
-      summary.addRaw(`| Metric | Value |\n|--------|-------|\n`);
-      summary.addRaw(`| Total Packages | ${data.summary.totalPackages} |\n`);
-      summary.addRaw(`| Total Records | ${data.summary.totalRecords} |\n`);
-      summary.addRaw(`| Has Lockfile | ${data.summary.hasLockfile ? "Yes" : "No"} |\n`);
-      summary.addRaw(`| Workspaces | ${data.summary.workspaces?.length ?? 0} |\n\n`);
-
-      if (data.errors.length > 0) {
-        summary.addHeading("Errors", 3);
-        for (const error of data.errors) {
-          summary.addRaw(`- ${error}\n`);
-        }
-        summary.addRaw("\n");
-      }
-    } else if (mode === "risk") {
-      summary.addHeading("Risk Analysis Summary", 3);
-      summary.addRaw(`| Metric | Value |\n|--------|-------|\n`);
-      summary.addRaw(`| Scanned Packages | ${data.summary.scannedPackages} |\n`);
-      summary.addRaw(`| Advisories Found | ${data.summary.advisoriesFound} |\n`);
-      summary.addRaw(`| Total Findings | ${data.summary.totalFindings} |\n`);
-      summary.addRaw(`| Policy Violations | ${data.summary.policyViolations} |\n`);
-      summary.addRaw(`| Should Fail | ${data.summary.shouldFail ? "Yes" : "No"} |\n\n`);
-
-      if (data.findings && data.findings.length > 0) {
-        summary.addHeading("Top Findings", 3);
-        summary.addRaw(
-          `| Package | Severity | Advisory | Title |\n|---------|----------|----------|-------|\n`,
-        );
-        for (const finding of data.findings.slice(0, 10)) {
-          const title = finding.title?.substring(0, 60) || "N/A";
-          summary.addRaw(
-            `| ${finding.packageIdentity.name} | ${finding.severity} | ${finding.advisoryId} | ${title} |\n`,
-          );
-        }
-        if (data.findings.length > 10) {
-          summary.addRaw(`\n*... and ${data.findings.length - 10} more findings*\n\n`);
-        }
-      }
-
-      if (data.policyEvaluation && data.policyEvaluation.matched.length > 0) {
-        summary.addHeading("Policy Violations", 3);
-        summary.addRaw(
-          `| Package | Severity | Policy | Fail on Match |\n|---------|----------|--------|---------------|\n`,
-        );
-        for (const match of data.policyEvaluation.matched) {
-          summary.addRaw(
-            `| ${match.packageName} | ${match.severity} | ${match.policyName} | ${match.failOnMatch ? "Yes" : "No"} |\n`,
-          );
-        }
-        summary.addRaw("\n");
-      }
-
-      if (data.errors && data.errors.length > 0) {
-        summary.addHeading("Errors", 3);
-        for (const error of data.errors) {
-          summary.addRaw(`- ${error}\n`);
-        }
-        summary.addRaw("\n");
-      }
-    } else if (mode === "update") {
-      summary.addHeading("Update Plan Summary", 3);
-      summary.addRaw(`| Metric | Value |\n|--------|-------|\n`);
-      summary.addRaw(`| Strategy | ${data.strategy} |\n`);
-      summary.addRaw(`| Dry Run | ${data.dryRun ? "Yes" : "No"} |\n`);
-      if (data.plan) {
-        summary.addRaw(`| Total Updates | ${data.plan.summary.total} |\n`);
-        summary.addRaw(`| Compatible | ${data.plan.summary.compatible} |\n`);
-        summary.addRaw(`| Minor | ${data.plan.summary.minor} |\n`);
-        summary.addRaw(`| Major | ${data.plan.summary.major} |\n`);
-      }
-      summary.addRaw("\n");
-
-      if (data.plan && data.plan.updates.length > 0) {
-        summary.addHeading("Planned Updates", 3);
-        summary.addRaw(
-          `| Package | Current | Target | Type |\n|---------|---------|--------|------|\n`,
-        );
-        for (const update of data.plan.updates.slice(0, 20)) {
-          summary.addRaw(
-            `| ${update.packageName} | ${update.currentVersion} | ${update.targetVersion} | ${update.updateType} |\n`,
-          );
-        }
-        if (data.plan.updates.length > 20) {
-          summary.addRaw(`\n*... and ${data.plan.updates.length - 20} more updates*\n\n`);
-        }
-      }
-    }
-
-    summary.addRaw(`---\n*Generated by Qodex at ${new Date().toISOString()}*\n`);
-    await summary.write();
-  } catch (error) {
-    core.warning(`Failed to generate job summary: ${error}`);
   }
 }
 
