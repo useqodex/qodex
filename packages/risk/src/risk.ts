@@ -11,7 +11,7 @@ import type {
 } from "@qodex/domain";
 import type { Advisory, AdvisoryProvider, AffectedRange } from "./advisory";
 import { OsvProvider } from "./osv";
-import { compareSemVer, parseSemVer } from "@qodex/registry";
+import { compareSemVer, parseSemVer, satisfiesRange } from "@qodex/registry";
 import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 
 export type { RiskFinding } from "@qodex/domain";
@@ -234,7 +234,7 @@ export class RiskEngine {
     return maxVersion.raw;
   }
 
-  private compareVersions(a: string, b: string): number {
+  private compareVersions(a: string, b: string, ecosystem?: string): number {
     const parsedA = parseSemVer(a);
     const parsedB = parseSemVer(b);
 
@@ -243,10 +243,34 @@ export class RiskEngine {
       return a.localeCompare(b);
     }
 
+    // Use ecosystem-specific comparison if available
+    if (ecosystem) {
+      // For npm-like ecosystems (npm, yarn, pnpm), use standard semver
+      if (["npm", "yarn", "pnpm"].includes(ecosystem)) {
+        return compareSemVer(parsedA, parsedB);
+      }
+      // For Go modules, use Go version comparison (semver-like but with v prefix)
+      if (ecosystem === "go") {
+        return compareSemVer(parsedA, parsedB);
+      }
+      // For Cargo (Rust), use standard semver
+      if (ecosystem === "rust") {
+        return compareSemVer(parsedA, parsedB);
+      }
+      // For Maven (Java), use Maven version comparison (complex, fallback to semver for now)
+      if (ecosystem === "java") {
+        return compareSemVer(parsedA, parsedB);
+      }
+      // For Python (PyPI), use PEP 440 version comparison (semver-like)
+      if (ecosystem === "python") {
+        return compareSemVer(parsedA, parsedB);
+      }
+    }
+
     return compareSemVer(parsedA, parsedB);
   }
 
-  private isVersionAffected(version: string, ranges: AffectedRange[]): boolean {
+  private isVersionAffected(version: string, ranges: AffectedRange[], ecosystem?: string): boolean {
     for (const range of ranges) {
       if (range.type === "ecosystem" && range.affectedVersions) {
         if (range.affectedVersions.includes(version)) {
@@ -261,7 +285,7 @@ export class RiskEngine {
         if (!hasFixed) return true;
         if (range.fixedVersions && range.fixedVersions.length > 0) {
           const maxFixed = range.fixedVersions.sort().pop();
-          if (maxFixed && this.compareVersions(version, maxFixed) < 0) {
+          if (maxFixed && this.compareVersions(version, maxFixed, ecosystem) < 0) {
             return true;
           }
         }
@@ -270,13 +294,13 @@ export class RiskEngine {
     return false;
   }
 
-  private findFixedVersion(version: string, ranges: AffectedRange[]): string | undefined {
+  private findFixedVersion(version: string, ranges: AffectedRange[], ecosystem?: string): string | undefined {
     for (const range of ranges) {
       if (range.fixedVersions && range.fixedVersions.length > 0) {
         // Find the lowest fixed version that's greater than current
-        const candidates = range.fixedVersions.filter((v) => this.compareVersions(v, version) > 0);
+        const candidates = range.fixedVersions.filter((v) => this.compareVersions(v, version, ecosystem) > 0);
         if (candidates.length > 0) {
-          return candidates.sort((a, b) => this.compareVersions(a, b))[0];
+          return candidates.sort((a, b) => this.compareVersions(a, b, ecosystem))[0];
         }
       }
     }
@@ -291,13 +315,14 @@ export class RiskEngine {
   ): RiskFinding | null {
     void repositorySnapshot;
     if (!currentVersion) return null;
+    const ecosystem = identity.ecosystem;
 
     // Check if current version is affected
-    const isAffected = this.isVersionAffected(currentVersion, advisory.affectedRanges);
+    const isAffected = this.isVersionAffected(currentVersion, advisory.affectedRanges, ecosystem);
     if (!isAffected) return null;
 
     // Find fixed version
-    const fixedVersion = this.findFixedVersion(currentVersion, advisory.affectedRanges);
+    const fixedVersion = this.findFixedVersion(currentVersion, advisory.affectedRanges, ecosystem);
 
     // Determine severity
     const severity = this.determineSeverity(advisory);

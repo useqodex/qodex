@@ -1,4 +1,5 @@
 import type { Diagnostics } from "@qodex/common/diagnostics";
+import { NpmRegistryClient } from "@qodex/registry";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -13,7 +14,6 @@ export async function cmdVersions(
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
-  void diagnostics;
   const packageName = args[0];
   if (!packageName) {
     return {
@@ -22,16 +22,27 @@ export async function cmdVersions(
     };
   }
 
-  // In a real implementation, this would query the registry.
-  // For now, return a structured response indicating the package and
-  // that registry integration is needed.
+  const client = new NpmRegistryClient();
+  let versions: string[];
+  try {
+    versions = await client.getAvailableVersions(packageName);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("Failed to fetch versions", {
+      operation: "versions",
+      cause: error instanceof Error ? error : new Error(message),
+    });
+    return {
+      exitCode: ExitCode.GeneralError,
+      output: `Failed to fetch versions for ${packageName}: ${message}`,
+    };
+  }
+
   const outputData = {
     command: "versions",
     package: packageName,
-    availableVersions: [],
-    message:
-      "Registry discovery is available through @qodex/registry. " +
-      "Implement registry adapter to query live versions.",
+    availableVersions: versions,
+    count: versions.length,
   };
 
   const output = format === "json" ? formatJson(outputData) : renderVersionsMarkdown(outputData);
@@ -43,15 +54,15 @@ function renderVersionsMarkdown(data: {
   command: string;
   package: string;
   availableVersions: string[];
-  message: string;
+  count: number;
 }): string {
   const lines: string[] = [];
   lines.push(`# Available Versions: ${data.package}`);
   lines.push(``);
-  lines.push(data.message);
+  lines.push(`Found ${data.count} versions.`);
   if (data.availableVersions.length > 0) {
     lines.push(``);
-    lines.push(`## Versions`);
+    lines.push(`## Versions (newest first)`);
     for (const v of data.availableVersions) {
       lines.push(`- ${v}`);
     }

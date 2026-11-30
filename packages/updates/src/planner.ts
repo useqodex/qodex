@@ -1,5 +1,6 @@
 // Update planner: generates UpdatePlan from candidates
 
+import { computeObjectHash } from "@qodex/common/hash";
 import type {
   Conflict,
   Exclusion,
@@ -45,7 +46,19 @@ export function generateUpdatePlan(
   engineVersion: string,
   policyVersion: string | undefined,
 ): UpdatePlan {
-  const planId = `plan-${Date.now()}`;
+  // Generate deterministic planId based on plan content for reproducibility
+  const planContent = {
+    candidates: candidates.map((c) => ({
+      name: c.packageIdentity.name,
+      ecosystem: c.packageIdentity.ecosystem,
+      currentVersion: c.currentVersion,
+      targetVersion: c.targetVersion,
+      updateType: c.updateType,
+    })),
+    engineVersion,
+    policyVersion,
+  };
+  const planId = `plan-${computeObjectHash(planContent).slice(7, 19)}`;
   const generatedAt = new Date().toISOString();
 
   const entries: UpdateEntry[] = [];

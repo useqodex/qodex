@@ -2,6 +2,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
 import type { ErrorContext } from "./errors.js";
 import { createFilesystemError, createPermissionError, QodexError, wrapError } from "./errors.js";
 
@@ -253,7 +254,7 @@ export async function safeCopyFile(
 }
 
 export function createTempDirectory(prefix: string = "qodex-"): string {
-  const tempDir = fs.mkdtempSync(path.join(process.cwd(), prefix));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   return tempDir;
 }
 

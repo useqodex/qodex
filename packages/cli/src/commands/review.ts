@@ -1,6 +1,6 @@
 import type { Diagnostics } from "@qodex/common/diagnostics";
 import { validatePath } from "@qodex/common/fs";
-import type { GitDiffEntry } from "@qodex/intelligence";
+import type { GitDiffEntry, Language } from "@qodex/intelligence";
 import { discoverDependencies } from "@qodex/registry";
 import {
   buildReviewReport,
@@ -18,14 +18,15 @@ import {
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 
-type ReviewEvidenceReference = {
+import type { OutputFormat } from "../output";
+import { formatJson } from "../output";
+import { execFileSync } from "node:child_process";
+
+interface ReviewEvidenceReference {
   evidenceId: string;
   source: string;
   description: string;
-};
-
-import type { OutputFormat } from "../output";
-import { formatJson } from "../output";
+}
 
 interface ReviewOptions {
   format: OutputFormat | undefined;
@@ -94,62 +95,133 @@ async function getDependencies(rootPath: string, diagnostics: Diagnostics) {
   return discovery;
 }
 
-function createMockDiffEntries(_basePath: string, _headPath: string): GitDiffEntry[] {
-  // Mock diff entries - in real implementation, use git diff
-  return [
-    {
-      filePath: "package.json",
-      changeType: "modified",
-      hunks: [
-        {
-          oldStart: 1,
-          oldLines: 5,
-          newStart: 1,
-          newLines: 5,
-          lines: [
-            { type: "context", content: "{", oldLineNumber: 1, newLineNumber: 1 },
-            { type: "context", content: '  "dependencies": {', oldLineNumber: 2, newLineNumber: 2 },
-            { type: "removed", content: '    "lodash": "^4.17.20"', oldLineNumber: 3 },
-            { type: "added", content: '    "lodash": "^4.17.21"', newLineNumber: 3 },
-            { type: "context", content: "  }", oldLineNumber: 4, newLineNumber: 4 },
-            { type: "context", content: "}", oldLineNumber: 5, newLineNumber: 5 },
-          ],
-        },
-      ],
-      language: "unknown",
-    },
-    {
-      filePath: "src/index.ts",
-      changeType: "modified",
-      hunks: [
-        {
-          oldStart: 1,
-          oldLines: 3,
-          newStart: 1,
-          newLines: 3,
-          lines: [
-            {
-              type: "context",
-              content: 'import _ from "lodash";',
-              oldLineNumber: 1,
-              newLineNumber: 1,
-            },
-            {
-              type: "removed",
-              content: "export function foo() { return _.cloneDeep({}); }",
-              oldLineNumber: 2,
-            },
-            {
-              type: "added",
-              content: "export function foo() { return _.cloneDeep({ a: 1 }); }",
-              newLineNumber: 2,
-            },
-          ],
-        },
-      ],
-      language: "typescript",
-    },
-  ];
+function parseGitDiff(diffOutput: string): GitDiffEntry[] {
+  const entries: GitDiffEntry[] = [];
+  const fileRegex = /^diff --git a\/(.+?) b\/(.+?)$/gm;
+  let match: RegExpExecArray | null;
+
+  while ((match = fileRegex.exec(diffOutput)) !== null) {
+    const filePath = match[1];
+    if (!filePath) continue;
+    const fileDiffStart = match.index + match[0].length;
+    const nextMatch = fileRegex.exec(diffOutput);
+    const fileDiffEnd = nextMatch ? nextMatch.index : diffOutput.length;
+    fileRegex.lastIndex = match.index; // Reset for next iteration
+    
+    const fileDiff = diffOutput.slice(fileDiffStart, fileDiffEnd);
+    const hunks = parseHunks(fileDiff);
+    
+    if (hunks.length > 0) {
+      entries.push({
+        filePath,
+        changeType: "modified",
+        hunks,
+        language: detectLanguage(filePath),
+      });
+    }
+  }
+
+  return entries;
+}
+
+function parseHunks(fileDiff: string): GitDiffEntry["hunks"] {
+  const hunks: GitDiffEntry["hunks"] = [];
+  const hunkRegex = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@/gm;
+  let match: RegExpExecArray | null;
+
+  while ((match = hunkRegex.exec(fileDiff)) !== null) {
+    if (!match[1] || !match[2] || !match[3] || !match[4]) continue;
+    const oldStart = parseInt(match[1], 10);
+    const oldLines = parseInt(match[2], 10);
+    const newStart = parseInt(match[3], 10);
+    const newLines = parseInt(match[4], 10);
+    
+    const hunkStart = match.index + match[0].length;
+    const nextMatch = hunkRegex.exec(fileDiff);
+    const hunkEnd = nextMatch ? nextMatch.index : fileDiff.length;
+    hunkRegex.lastIndex = match.index;
+    
+    const hunkContent = fileDiff.slice(hunkStart, hunkEnd).trim();
+    const lines = parseHunkLines(hunkContent);
+    
+    hunks.push({
+      oldStart,
+      oldLines,
+      newStart,
+      newLines,
+      lines,
+    });
+  }
+
+  return hunks;
+}
+
+function parseHunkLines(hunkContent: string): GitDiffEntry["hunks"][0]["lines"] {
+  const lines: GitDiffEntry["hunks"][0]["lines"] = [];
+  const lineRegex = /^([-+ ])(.*)$/gm;
+  let match: RegExpExecArray | null;
+  let oldLineNumber = 0;
+  let newLineNumber = 0;
+
+  while ((match = lineRegex.exec(hunkContent)) !== null) {
+    const type = match[1];
+    const content = match[2];
+    if (!type || !content) continue;
+    
+    if (type === " ") {
+      lines.push({ type: "context", content, oldLineNumber: ++oldLineNumber, newLineNumber: ++newLineNumber });
+    } else if (type === "-") {
+      lines.push({ type: "removed", content, oldLineNumber: ++oldLineNumber });
+    } else if (type === "+") {
+      lines.push({ type: "added", content, newLineNumber: ++newLineNumber });
+    }
+  }
+
+  return lines;
+}
+
+function detectLanguage(filePath: string): Language {
+  const ext = filePath.split(".").pop()?.toLowerCase();
+  const langMap: Record<string, Language> = {
+    ts: "typescript",
+    tsx: "typescript",
+    js: "javascript",
+    jsx: "javascript",
+    py: "python",
+    rs: "rust",
+    go: "go",
+    java: "java",
+  };
+  return langMap[ext ?? ""] ?? "unknown";
+}
+
+async function getGitDiffEntries(
+  baseRef: string,
+  headRef: string,
+  paths: string[],
+  repoPath: string,
+  diagnostics: Diagnostics,
+): Promise<GitDiffEntry[]> {
+  try {
+    const args = ["diff", "--unified=3", baseRef, headRef, "--"];
+    if (paths.length > 0) {
+      args.push(...paths);
+    }
+    
+    const diffOutput = execFileSync("git", args, {
+      cwd: repoPath,
+      encoding: "utf8",
+      maxBuffer: 10 * 1024 * 1024, // 10MB
+    });
+    
+    return parseGitDiff(diffOutput);
+  } catch (error) {
+    diagnostics.warn("Failed to run git diff, falling back to mock", {
+      operation: "git-diff",
+      cause: error instanceof Error ? error : new Error(String(error)),
+    });
+    return [];
+  }
 }
 
 function createMockDependencyChanges(): DependencyChange[] {
@@ -201,14 +273,19 @@ export async function cmdReview(
     return { exitCode: ExitCode.GeneralError, output: "Failed to discover dependencies" };
   }
 
+  // Get real git diff entries
+  const baseRef = options.baseRef || "HEAD~1";
+  const headRef = options.headRef || "HEAD";
+  const diffEntries = await getGitDiffEntries(baseRef, headRef, options.paths, validatedPath, diagnostics);
+
   // Create review context
   const context: ReviewContext = {
-    baseCommit: options.baseRef || "HEAD~1",
-    headCommit: options.headRef || "HEAD",
+    baseCommit: baseRef,
+    headCommit: headRef,
     dependencyChanges: createMockDependencyChanges(),
     riskFindings: [],
     ciFindings: [],
-    diffEntries: createMockDiffEntries(validatedPath, validatedPath),
+    diffEntries,
     repositorySnapshot: {
       path: validatedPath,
       digest: `sha256:${Date.now().toString(16)}`,

@@ -1,3 +1,4 @@
+import { computeObjectHash } from "@qodex/common/hash";
 import type { Diagnostics } from "@qodex/common/diagnostics";
 import { validatePath } from "@qodex/common/fs";
 import type { RepositorySnapshot, RiskSeverity } from "@qodex/domain";
@@ -140,7 +141,13 @@ function createRepositorySnapshot(
   return {
     path: repository.path,
     branch: "unknown",
-    digest: "unknown",
+    digest: computeObjectHash({
+      path: repository.path,
+      packageJsonPath: repository.packageJsonPath,
+      packageLockPath: repository.packageLockPath,
+      pnpmLockPath: repository.pnpmLockPath,
+      yarnLockPath: repository.yarnLockPath,
+    }),
     capturedAt: new Date().toISOString(),
   };
 }

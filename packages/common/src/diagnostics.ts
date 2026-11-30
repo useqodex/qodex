@@ -29,6 +29,7 @@ export interface DiagnosticsOptions {
   enableConsole?: boolean | undefined;
   enableFile?: boolean | undefined;
   logFile?: string | undefined;
+  sanitizeStackTraces?: boolean | undefined;
 }
 
 const levelOrder: Record<LogLevel, number> = {
@@ -44,7 +45,22 @@ const defaultOptions: Required<DiagnosticsOptions> = {
   enableConsole: true,
   enableFile: false,
   logFile: "",
+  sanitizeStackTraces: true,
 };
+
+/**
+ * Sanitizes a LogEntry by removing sensitive information like stack traces
+ * when sanitizeStackTraces is enabled.
+ */
+function sanitizeDiagnostics(entry: LogEntry, sanitizeStackTraces: boolean): LogEntry {
+  if (!sanitizeStackTraces) return entry;
+  
+  const sanitized = { ...entry };
+  if (sanitized.error) {
+    sanitized.error = { ...sanitized.error, stack: undefined };
+  }
+  return sanitized;
+}
 
 function formatLogEntry(entry: LogEntry): string {
   const parts = [
@@ -99,7 +115,7 @@ export class Diagnostics {
   private fileHandle: number | null = null;
 
   constructor(options: DiagnosticsOptions = {}) {
-    this.options = { ...defaultOptions, ...options };
+    this.options = { ...defaultOptions, ...options } as Required<DiagnosticsOptions>;
   }
 
   private shouldLog(level: LogLevel): boolean {
@@ -122,8 +138,11 @@ export class Diagnostics {
       error: extractErrorInfo(context?.cause),
     };
 
+    // Sanitize diagnostics before logging (removes stack traces if enabled)
+    const sanitizedEntry = sanitizeDiagnostics(entry, this.options.sanitizeStackTraces ?? true);
+
     if (this.options.enableConsole) {
-      const formatted = formatLogEntry(entry);
+      const formatted = formatLogEntry(sanitizedEntry);
       switch (level) {
         case "debug":
           console.debug(formatted);
@@ -141,7 +160,7 @@ export class Diagnostics {
     }
 
     if (this.options.enableFile && this.options.logFile) {
-      this.writeToFile(`${formatLogEntry(entry)}\n`);
+      this.writeToFile(`${formatLogEntry(sanitizedEntry)}\n`);
     }
   }
 
