@@ -53,7 +53,7 @@ export function defaultRiskConfig(): RiskConfig {
   return {
     providers: [new OsvProvider()],
     minSeverity: "low",
-    includeTransitive: false,
+    includeTransitive: true,
     weights: {
       vulnerability: 50,
       deprecated: 15,

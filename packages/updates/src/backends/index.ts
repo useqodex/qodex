@@ -1,5 +1,18 @@
 // Execution backends for all supported ecosystems
 
+import { tmpdir } from "node:os";
+import { mkdtemp, rm, cp, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import {
+  type ExecutionBackend,
+  type BackendExecutionOptions,
+  type ExecutionResult,
+  type BackendUpdateEntry,
+  validatePackageName,
+  validateVersion,
+} from "./types.js";
+
 export * as go from "./go.js";
 export * as java from "./java.js";
 export * as pnpm from "./pnpm.js";
@@ -7,30 +20,16 @@ export * as python from "./python.js";
 export * as rust from "./rust.js";
 export * as yarn from "./yarn.js";
 
-export type ExecutionBackend = "npm" | "pnpm" | "yarn" | "bun" | "python" | "rust" | "go" | "java";
+export {
+  type ExecutionBackend,
+  type BackendExecutionOptions,
+  type ExecutionResult,
+  type BackendUpdateEntry,
+  validatePackageName,
+  validateVersion,
+} from "./types.js";
 
-export interface BackendExecutionOptions {
-  workingDirectory: string;
-  dryRun?: boolean;
-  [key: string]: unknown;
-}
-
-export interface ExecutionResult {
-  success: boolean;
-  command: string[];
-  output: string;
-  error?: string;
-}
-
-/**
- * Simplified update entry for backend execution.
- * Contains only the fields needed by execution backends.
- */
-export interface BackendUpdateEntry {
-  executionBackend: ExecutionBackend;
-  packageIdentity: { name: string };
-  toVersion: string;
-}
+export { createIsolatedWorkspace, applyWorkspaceChanges } from "./workspace.js";
 
 /**
  * Executes an update using the appropriate backend for the given entry.
@@ -213,24 +212,51 @@ async function executeNpmUpdate(
   entry: { packageIdentity: { name: string }; toVersion: string },
   options: BackendExecutionOptions,
 ): Promise<ExecutionResult> {
+  // Validate package name and version
+  if (!validatePackageName(entry.packageIdentity.name)) {
+    return {
+      success: false,
+      command: ["npm", "install"],
+      output: "",
+      error: `Invalid package name: ${entry.packageIdentity.name}`,
+    };
+  }
+  if (!validateVersion(entry.toVersion)) {
+    return {
+      success: false,
+      command: ["npm", "install"],
+      output: "",
+      error: `Invalid version format: ${entry.toVersion}`,
+    };
+  }
+
   const versionSpec = `${entry.packageIdentity.name}@${entry.toVersion}`;
-  const command = ["npm", "install", versionSpec];
+  const command = ["npm", "install", versionSpec, "--ignore-scripts"];
 
   if (options.dryRun) {
     return { success: true, command, output: `[dry-run] Would execute: ${command.join(" ")}` };
   }
 
-  return executeCommand(command, options.workingDirectory);
+  // Use isolated workspace if requested
+  const workingDir = options.isolatedWorkspace && options.isolatedWorkspaceDir
+    ? options.isolatedWorkspaceDir
+    : options.workingDirectory;
+
+  return executeCommand(command, workingDir);
 }
 
 async function executeNpmInstall(options: BackendExecutionOptions): Promise<ExecutionResult> {
-  const command = ["npm", "install"];
+  const command = ["npm", "install", "--ignore-scripts"];
 
   if (options.dryRun) {
     return { success: true, command, output: `[dry-run] Would execute: ${command.join(" ")}` };
   }
 
-  return executeCommand(command, options.workingDirectory);
+  const workingDir = options.isolatedWorkspace && options.isolatedWorkspaceDir
+    ? options.isolatedWorkspaceDir
+    : options.workingDirectory;
+
+  return executeCommand(command, workingDir);
 }
 
 async function fileExists(dir: string, file: string): Promise<boolean> {
@@ -245,6 +271,7 @@ async function fileExists(dir: string, file: string): Promise<boolean> {
 async function executeCommand(
   command: string[],
   workingDirectory: string,
+  signal?: AbortSignal,
 ): Promise<ExecutionResult> {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -264,7 +291,8 @@ async function executeCommand(
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
       cwd: workingDirectory,
-      shell: process.platform === "win32",
+      shell: false,
+      signal,
     });
     return {
       success: true,
@@ -273,7 +301,16 @@ async function executeCommand(
       error: stderr || undefined,
     } as ExecutionResult;
   } catch (err: unknown) {
-    const error = err as { stdout?: string; stderr?: string; message?: string };
+    const error = err as { stdout?: string; stderr?: string; message?: string; name?: string };
+    // If aborted, don't treat as failure
+    if (error.name === "AbortError" || signal?.aborted) {
+      return {
+        success: false,
+        command,
+        output: error.stdout || "",
+        error: "Operation aborted",
+      } as ExecutionResult;
+    }
     return {
       success: false,
       command,

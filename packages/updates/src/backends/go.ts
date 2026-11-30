@@ -1,18 +1,9 @@
 // Go execution backend (go get)
 
-import type { BackendUpdateEntry } from "./index";
+import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
 
-export interface GoExecutionOptions {
-  workingDirectory: string;
-  dryRun?: boolean;
+export interface GoExecutionOptions extends BackendExecutionOptions {
   modulePath?: string;
-}
-
-export interface ExecutionResult {
-  success: boolean;
-  command: string[];
-  output: string;
-  error?: string;
 }
 
 /**
@@ -119,6 +110,7 @@ export async function getGoVersion(workingDirectory: string): Promise<string | u
 async function executeCommand(
   command: string[],
   workingDirectory: string,
+  signal?: AbortSignal,
 ): Promise<ExecutionResult> {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -138,7 +130,8 @@ async function executeCommand(
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
       cwd: workingDirectory,
-      shell: process.platform === "win32",
+      shell: false,
+      signal,
     });
     return {
       success: true,
@@ -147,7 +140,16 @@ async function executeCommand(
       error: stderr || undefined,
     } as ExecutionResult;
   } catch (err: unknown) {
-    const error = err as { stdout?: string; stderr?: string; message?: string };
+    const error = err as { stdout?: string; stderr?: string; message?: string; name?: string };
+    // If aborted, don't treat as failure
+    if (error.name === "AbortError" || signal?.aborted) {
+      return {
+        success: false,
+        command,
+        output: error.stdout || "",
+        error: "Operation aborted",
+      } as ExecutionResult;
+    }
     return {
       success: false,
       command,

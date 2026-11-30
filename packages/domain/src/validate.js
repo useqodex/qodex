@@ -1,333 +1,350 @@
 function required(value, field, context) {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${context}: "${field}" must be a non-empty string`);
-  }
+    if (typeof value !== "string" || value.length === 0) {
+        throw new Error(`${context}: "${field}" must be a non-empty string`);
+    }
 }
 function requiredArray(value, field, context) {
-  if (!Array.isArray(value)) {
-    throw new Error(`${context}: "${field}" must be an array`);
-  }
+    if (!Array.isArray(value)) {
+        throw new Error(`${context}: "${field}" must be an array`);
+    }
 }
 function requiredRecord(value, field, context) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${context}: "${field}" must be an object`);
-  }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`${context}: "${field}" must be an object`);
+    }
 }
 function isScore(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
 }
 export function validatePackageIdentity(value, context = "PackageIdentity") {
-  const errors = [];
-  try {
-    const identity = value;
-    required(identity.ecosystem, "ecosystem", context);
-    required(identity.registry, "registry", context);
-    required(identity.name, "name", context);
-    required(identity.source, "source", context);
-    required(identity.canonicalId, "canonicalId", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    const errors = [];
+    try {
+        const identity = value;
+        required(identity.ecosystem, "ecosystem", context);
+        required(identity.registry, "registry", context);
+        required(identity.name, "name", context);
+        required(identity.source, "source", context);
+        required(identity.canonicalId, "canonicalId", context);
+    }
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateDependencyRecord(value, context = "DependencyRecord") {
-  const errors = [];
-  try {
-    const record = value;
-    const identity = validatePackageIdentity(record.identity, `${context}.identity`);
-    errors.push(...identity.errors);
-    required(record.currentVersion, "currentVersion", context);
-    required(record.requestedRange, "requestedRange", context);
-    required(record.sourceManifest, "sourceManifest", context);
-    const validTypes = ["direct", "transitive", "development", "optional", "peer", "workspace"];
-    if (!validTypes.includes(record.dependencyType)) {
-      errors.push(`${context}: "dependencyType" must be a valid dependency type`);
+    const errors = [];
+    try {
+        const record = value;
+        const identity = validatePackageIdentity(record.identity, `${context}.identity`);
+        errors.push(...identity.errors);
+        required(record.currentVersion, "currentVersion", context);
+        required(record.requestedRange, "requestedRange", context);
+        required(record.sourceManifest, "sourceManifest", context);
+        const validTypes = ["direct", "transitive", "development", "optional", "peer", "workspace"];
+        if (!validTypes.includes(record.dependencyType)) {
+            errors.push(`${context}: "dependencyType" must be a valid dependency type`);
+        }
+        if (typeof record.direct !== "boolean") {
+            errors.push(`${context}: "direct" must be a boolean`);
+        }
+        if (typeof record.workspace !== "boolean") {
+            errors.push(`${context}: "workspace" must be a boolean`);
+        }
     }
-    if (typeof record.direct !== "boolean") {
-      errors.push(`${context}: "direct" must be a boolean`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-    if (typeof record.workspace !== "boolean") {
-      errors.push(`${context}: "workspace" must be a boolean`);
-    }
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validateUpdateCandidate(value, context = "UpdateCandidate") {
-  const errors = [];
-  try {
-    const candidate = value;
-    const identity = validatePackageIdentity(
-      candidate.packageIdentity,
-      `${context}.packageIdentity`,
-    );
-    errors.push(...identity.errors);
-    required(candidate.currentVersion, "currentVersion", context);
-    required(candidate.targetVersion, "targetVersion", context);
-    const validTypes = ["patch", "minor", "major", "security", "compatible", "explicit"];
-    if (!validTypes.includes(candidate.updateType)) {
-      errors.push(`${context}: "updateType" must be a valid update type`);
+    const errors = [];
+    try {
+        const candidate = value;
+        const identity = validatePackageIdentity(candidate.packageIdentity, `${context}.packageIdentity`);
+        errors.push(...identity.errors);
+        required(candidate.currentVersion, "currentVersion", context);
+        required(candidate.targetVersion, "targetVersion", context);
+        const validTypes = [
+            "patch",
+            "minor",
+            "major",
+            "security",
+            "compatible",
+            "explicit",
+        ];
+        if (!validTypes.includes(candidate.updateType)) {
+            errors.push(`${context}: "updateType" must be a valid update type`);
+        }
+        const validChannels = ["stable", "prerelease", "tag"];
+        if (!validChannels.includes(candidate.releaseChannel)) {
+            errors.push(`${context}: "releaseChannel" must be a valid release channel`);
+        }
+        required(candidate.registrySource, "registrySource", context);
+        requiredRecord(candidate.releaseMetadata, "releaseMetadata", context);
+        const validEligibility = ["eligible", "excluded", "blocked", "pending"];
+        if (!validEligibility.includes(candidate.eligibility)) {
+            errors.push(`${context}: "eligibility" must be a valid eligibility`);
+        }
+        requiredArray(candidate.exclusionReasons, "exclusionReasons", context);
     }
-    const validChannels = ["stable", "prerelease", "tag"];
-    if (!validChannels.includes(candidate.releaseChannel)) {
-      errors.push(`${context}: "releaseChannel" must be a valid release channel`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-    required(candidate.registrySource, "registrySource", context);
-    requiredRecord(candidate.releaseMetadata, "releaseMetadata", context);
-    const validEligibility = ["eligible", "excluded", "blocked", "pending"];
-    if (!validEligibility.includes(candidate.eligibility)) {
-      errors.push(`${context}: "eligibility" must be a valid eligibility`);
-    }
-    requiredArray(candidate.exclusionReasons, "exclusionReasons", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validateRepositorySnapshot(value, context = "RepositorySnapshot") {
-  const errors = [];
-  try {
-    const snapshot = value;
-    required(snapshot.path, "path", context);
-    required(snapshot.digest, "digest", context);
-    required(snapshot.capturedAt, "capturedAt", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    const errors = [];
+    try {
+        const snapshot = value;
+        required(snapshot.path, "path", context);
+        required(snapshot.digest, "digest", context);
+        required(snapshot.capturedAt, "capturedAt", context);
+    }
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateEvidenceRecord(value, context = "EvidenceRecord") {
-  const errors = [];
-  try {
-    const evidence = value;
-    required(evidence.evidenceId, "evidenceId", context);
-    required(evidence.evidenceType, "evidenceType", context);
-    required(evidence.source, "source", context);
-    required(evidence.sourceReference, "sourceReference", context);
-    required(evidence.repositorySnapshot, "repositorySnapshot", context);
-    required(evidence.observedAt, "observedAt", context);
-    required(evidence.contentDigest, "contentDigest", context);
-    requiredRecord(evidence.metadata, "metadata", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    const errors = [];
+    try {
+        const evidence = value;
+        required(evidence.evidenceId, "evidenceId", context);
+        required(evidence.evidenceType, "evidenceType", context);
+        required(evidence.source, "source", context);
+        required(evidence.sourceReference, "sourceReference", context);
+        required(evidence.repositorySnapshot, "repositorySnapshot", context);
+        required(evidence.observedAt, "observedAt", context);
+        required(evidence.contentDigest, "contentDigest", context);
+        requiredRecord(evidence.metadata, "metadata", context);
+    }
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateRiskFinding(value, context = "RiskFinding") {
-  const errors = [];
-  try {
-    const finding = value;
-    required(finding.findingId, "findingId", context);
-    const validCategories = [
-      "security",
-      "compatibility",
-      "package-health",
-      "change-complexity",
-      "source-impact",
-    ];
-    if (!validCategories.includes(finding.category)) {
-      errors.push(`${context}: "category" must be a valid risk category`);
+    const errors = [];
+    try {
+        const finding = value;
+        required(finding.findingId, "findingId", context);
+        const validCategories = [
+            "security",
+            "compatibility",
+            "package-health",
+            "change-complexity",
+            "source-impact",
+        ];
+        if (!validCategories.includes(finding.category)) {
+            errors.push(`${context}: "category" must be a valid risk category`);
+        }
+        const validSeverities = ["very-low", "low", "moderate", "high", "critical"];
+        if (!validSeverities.includes(finding.severity)) {
+            errors.push(`${context}: "severity" must be a valid severity`);
+        }
+        if (!isScore(finding.score)) {
+            errors.push(`${context}: "score" must be a number between 0 and 100`);
+        }
+        const validConfidences = [
+            "confirmed",
+            "high_confidence",
+            "medium_confidence",
+            "low_confidence",
+            "insufficient_evidence",
+        ];
+        if (!validConfidences.includes(finding.confidence)) {
+            errors.push(`${context}: "confidence" must be a valid confidence`);
+        }
+        const identity = validatePackageIdentity(finding.packageIdentity, `${context}.packageIdentity`);
+        errors.push(...identity.errors);
+        requiredArray(finding.evidence, "evidence", context);
+        for (const item of finding.evidence) {
+            const ev = validateEvidenceRecord(item, `${context}.evidence[]`);
+            errors.push(...ev.errors);
+        }
+        requiredArray(finding.sources, "sources", context);
+        requiredArray(finding.affectedFiles, "affectedFiles", context);
+        required(finding.recommendation, "recommendation", context);
+        required(finding.ruleId, "ruleId", context);
     }
-    const validSeverities = ["very-low", "low", "moderate", "high", "critical"];
-    if (!validSeverities.includes(finding.severity)) {
-      errors.push(`${context}: "severity" must be a valid severity`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-    if (!isScore(finding.score)) {
-      errors.push(`${context}: "score" must be a number between 0 and 100`);
-    }
-    const validConfidences = [
-      "confirmed",
-      "high_confidence",
-      "medium_confidence",
-      "low_confidence",
-      "insufficient_evidence",
-    ];
-    if (!validConfidences.includes(finding.confidence)) {
-      errors.push(`${context}: "confidence" must be a valid confidence`);
-    }
-    const identity = validatePackageIdentity(finding.packageIdentity, `${context}.packageIdentity`);
-    errors.push(...identity.errors);
-    requiredArray(finding.evidence, "evidence", context);
-    for (const item of finding.evidence) {
-      const ev = validateEvidenceRecord(item, `${context}.evidence[]`);
-      errors.push(...ev.errors);
-    }
-    requiredArray(finding.sources, "sources", context);
-    requiredArray(finding.affectedFiles, "affectedFiles", context);
-    required(finding.recommendation, "recommendation", context);
-    required(finding.ruleId, "ruleId", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validateUpdatePlan(value, context = "UpdatePlan") {
-  const errors = [];
-  try {
-    const plan = value;
-    required(plan.planId, "planId", context);
-    required(plan.schemaVersion, "schemaVersion", context);
-    required(plan.engineVersion, "engineVersion", context);
-    const snapshot = validateRepositorySnapshot(
-      plan.repositorySnapshot,
-      `${context}.repositorySnapshot`,
-    );
-    errors.push(...snapshot.errors);
-    required(plan.generatedAt, "generatedAt", context);
-    requiredArray(plan.updates, "updates", context);
-    requiredArray(plan.groups, "groups", context);
-    requiredArray(plan.conflicts, "conflicts", context);
-    requiredArray(plan.exclusions, "exclusions", context);
-    requiredArray(plan.warnings, "warnings", context);
-    requiredArray(plan.validationRequirements, "validationRequirements", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    const errors = [];
+    try {
+        const plan = value;
+        required(plan.planId, "planId", context);
+        required(plan.schemaVersion, "schemaVersion", context);
+        required(plan.engineVersion, "engineVersion", context);
+        const snapshot = validateRepositorySnapshot(plan.repositorySnapshot, `${context}.repositorySnapshot`);
+        errors.push(...snapshot.errors);
+        required(plan.generatedAt, "generatedAt", context);
+        requiredArray(plan.updates, "updates", context);
+        requiredArray(plan.groups, "groups", context);
+        requiredArray(plan.conflicts, "conflicts", context);
+        requiredArray(plan.exclusions, "exclusions", context);
+        requiredArray(plan.warnings, "warnings", context);
+        requiredArray(plan.validationRequirements, "validationRequirements", context);
+    }
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateUpdateResult(value, context = "UpdateResult") {
-  const errors = [];
-  try {
-    const result = value;
-    required(result.planId, "planId", context);
-    if (typeof result.success !== "boolean") {
-      errors.push(`${context}: "success" must be a boolean`);
+    const errors = [];
+    try {
+        const result = value;
+        required(result.planId, "planId", context);
+        if (typeof result.success !== "boolean") {
+            errors.push(`${context}: "success" must be a boolean`);
+        }
+        requiredArray(result.appliedUpdates, "appliedUpdates", context);
+        requiredArray(result.failedUpdates, "failedUpdates", context);
+        if (typeof result.lockfileRegenerated !== "boolean") {
+            errors.push(`${context}: "lockfileRegenerated" must be a boolean`);
+        }
+        if (typeof result.validationPassed !== "boolean") {
+            errors.push(`${context}: "validationPassed" must be a boolean`);
+        }
+        required(result.executedAt, "executedAt", context);
     }
-    requiredArray(result.appliedUpdates, "appliedUpdates", context);
-    requiredArray(result.failedUpdates, "failedUpdates", context);
-    if (typeof result.lockfileRegenerated !== "boolean") {
-      errors.push(`${context}: "lockfileRegenerated" must be a boolean`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-    if (typeof result.validationPassed !== "boolean") {
-      errors.push(`${context}: "validationPassed" must be a boolean`);
-    }
-    required(result.executedAt, "executedAt", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validateCiFinding(value, context = "CiFinding") {
-  const errors = [];
-  try {
-    const finding = value;
-    required(finding.findingId, "findingId", context);
-    required(finding.fingerprint, "fingerprint", context);
-    const validClassifications = [
-      "confirmed_regression",
-      "likely_regression",
-      "possible_regression",
-      "flaky_failure",
-      "infrastructure_failure",
-      "unrelated_failure",
-      "insufficient_evidence",
-    ];
-    if (!validClassifications.includes(finding.classification)) {
-      errors.push(`${context}: "classification" must be a valid CI classification`);
+    const errors = [];
+    try {
+        const finding = value;
+        required(finding.findingId, "findingId", context);
+        required(finding.fingerprint, "fingerprint", context);
+        const validClassifications = [
+            "confirmed_regression",
+            "likely_regression",
+            "possible_regression",
+            "flaky_failure",
+            "infrastructure_failure",
+            "unrelated_failure",
+            "insufficient_evidence",
+        ];
+        if (!validClassifications.includes(finding.classification)) {
+            errors.push(`${context}: "classification" must be a valid CI classification`);
+        }
+        required(finding.failureType, "failureType", context);
+        requiredArray(finding.evidence, "evidence", context);
+        const validConfidences = [
+            "confirmed",
+            "high_confidence",
+            "medium_confidence",
+            "low_confidence",
+            "insufficient_evidence",
+        ];
+        if (!validConfidences.includes(finding.confidence)) {
+            errors.push(`${context}: "confidence" must be a valid confidence`);
+        }
     }
-    required(finding.failureType, "failureType", context);
-    requiredArray(finding.evidence, "evidence", context);
-    const validConfidences = [
-      "confirmed",
-      "high_confidence",
-      "medium_confidence",
-      "low_confidence",
-      "insufficient_evidence",
-    ];
-    if (!validConfidences.includes(finding.confidence)) {
-      errors.push(`${context}: "confidence" must be a valid confidence`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validateReviewFinding(value, context = "ReviewFinding") {
-  const errors = [];
-  try {
-    const finding = value;
-    required(finding.findingId, "findingId", context);
-    required(finding.title, "title", context);
-    required(finding.description, "description", context);
-    required(finding.category, "category", context);
-    const validSeverities = ["info", "low", "moderate", "high", "critical"];
-    if (!validSeverities.includes(finding.severity)) {
-      errors.push(`${context}: "severity" must be a valid severity`);
+    const errors = [];
+    try {
+        const finding = value;
+        required(finding.findingId, "findingId", context);
+        required(finding.title, "title", context);
+        required(finding.description, "description", context);
+        required(finding.category, "category", context);
+        const validSeverities = ["info", "low", "moderate", "high", "critical"];
+        if (!validSeverities.includes(finding.severity)) {
+            errors.push(`${context}: "severity" must be a valid severity`);
+        }
+        const validConfidences = [
+            "confirmed",
+            "high_confidence",
+            "medium_confidence",
+            "low_confidence",
+            "insufficient_evidence",
+        ];
+        if (!validConfidences.includes(finding.confidence)) {
+            errors.push(`${context}: "confidence" must be a valid confidence`);
+        }
+        required(finding.filePath, "filePath", context);
+        required(finding.recommendation, "recommendation", context);
+        requiredArray(finding.relatedFindingIds, "relatedFindingIds", context);
     }
-    const validConfidences = [
-      "confirmed",
-      "high_confidence",
-      "medium_confidence",
-      "low_confidence",
-      "insufficient_evidence",
-    ];
-    if (!validConfidences.includes(finding.confidence)) {
-      errors.push(`${context}: "confidence" must be a valid confidence`);
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
     }
-    required(finding.filePath, "filePath", context);
-    required(finding.recommendation, "recommendation", context);
-    requiredArray(finding.relatedFindingIds, "relatedFindingIds", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    return { valid: errors.length === 0, errors };
 }
 export function validatePolicyDecision(value, context = "PolicyDecision") {
-  const errors = [];
-  try {
-    const decision = value;
-    const validDecisions = ["PASS", "WARN", "REVIEW_REQUIRED", "BLOCK", "INSUFFICIENT_DATA"];
-    if (!validDecisions.includes(decision.decision)) {
-      errors.push(`${context}: "decision" must be a valid policy decision`);
+    const errors = [];
+    try {
+        const decision = value;
+        const validDecisions = [
+            "PASS",
+            "WARN",
+            "REVIEW_REQUIRED",
+            "BLOCK",
+            "INSUFFICIENT_DATA",
+        ];
+        if (!validDecisions.includes(decision.decision)) {
+            errors.push(`${context}: "decision" must be a valid policy decision`);
+        }
+        requiredArray(decision.reasonCodes, "reasonCodes", context);
+        requiredArray(decision.findingIds, "findingIds", context);
+        requiredArray(decision.policyIds, "policyIds", context);
+        required(decision.engineVersion, "engineVersion", context);
+        required(decision.generatedAt, "generatedAt", context);
     }
-    requiredArray(decision.reasonCodes, "reasonCodes", context);
-    requiredArray(decision.findingIds, "findingIds", context);
-    requiredArray(decision.policyIds, "policyIds", context);
-    required(decision.engineVersion, "engineVersion", context);
-    required(decision.generatedAt, "generatedAt", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateAnalysisResult(value, context = "AnalysisResult") {
-  const errors = [];
-  try {
-    const result = value;
-    required(result.schemaVersion, "schemaVersion", context);
-    required(result.engineVersion, "engineVersion", context);
-    const snapshot = validateRepositorySnapshot(
-      result.repositorySnapshot,
-      `${context}.repositorySnapshot`,
-    );
-    errors.push(...snapshot.errors);
-    required(result.configurationDigest, "configurationDigest", context);
-    required(result.analysisTimestamp, "analysisTimestamp", context);
-    requiredRecord(result.dependencySummary, "dependencySummary", context);
-    requiredArray(result.riskFindings, "riskFindings", context);
-    for (const finding of result.riskFindings) {
-      const rf = validateRiskFinding(finding, `${context}.riskFindings[]`);
-      errors.push(...rf.errors);
+    const errors = [];
+    try {
+        const result = value;
+        required(result.schemaVersion, "schemaVersion", context);
+        required(result.engineVersion, "engineVersion", context);
+        const snapshot = validateRepositorySnapshot(result.repositorySnapshot, `${context}.repositorySnapshot`);
+        errors.push(...snapshot.errors);
+        required(result.configurationDigest, "configurationDigest", context);
+        required(result.analysisTimestamp, "analysisTimestamp", context);
+        requiredRecord(result.dependencySummary, "dependencySummary", context);
+        requiredArray(result.riskFindings, "riskFindings", context);
+        for (const finding of result.riskFindings) {
+            const rf = validateRiskFinding(finding, `${context}.riskFindings[]`);
+            errors.push(...rf.errors);
+        }
+        requiredArray(result.ciFindings, "ciFindings", context);
+        requiredArray(result.reviewFindings, "reviewFindings", context);
+        requiredArray(result.warnings, "warnings", context);
+        requiredArray(result.errors, "errors", context);
+        requiredRecord(result.metadata, "metadata", context);
     }
-    requiredArray(result.ciFindings, "ciFindings", context);
-    requiredArray(result.reviewFindings, "reviewFindings", context);
-    requiredArray(result.warnings, "warnings", context);
-    requiredArray(result.errors, "errors", context);
-    requiredRecord(result.metadata, "metadata", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 export function validateReleaseMetadata(value, context = "ReleaseMetadata") {
-  const errors = [];
-  try {
-    const metadata = value;
-    required(metadata.version, "version", context);
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
-  }
-  return { valid: errors.length === 0, errors };
+    const errors = [];
+    try {
+        const metadata = value;
+        required(metadata.version, "version", context);
+    }
+    catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+    }
+    return { valid: errors.length === 0, errors };
 }
 //# sourceMappingURL=validate.js.map

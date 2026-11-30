@@ -1,19 +1,9 @@
 // Yarn execution backend
 
-import type { BackendUpdateEntry } from "./index";
+import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
 
-export interface YarnExecutionOptions {
-  workingDirectory: string;
-  dryRun?: boolean;
-  frozenLockfile?: boolean;
+export interface YarnExecutionOptions extends BackendExecutionOptions {
   workspace?: string;
-}
-
-export interface ExecutionResult {
-  success: boolean;
-  command: string[];
-  output: string;
-  error?: string;
 }
 
 /**
@@ -27,7 +17,7 @@ export async function executeYarnUpdate(
   const { packageIdentity } = entry;
   const versionSpec = `${packageIdentity.name}@${entry.toVersion}`;
 
-  const command = ["yarn", "add", versionSpec];
+  const command = ["yarn", "add", versionSpec, "--ignore-scripts"];
 
   if (options.frozenLockfile) {
     command.push("--frozen-lockfile");
@@ -52,7 +42,7 @@ export async function executeYarnUpdate(
  * Executes yarn install to regenerate lockfile after updates.
  */
 export async function executeYarnInstall(options: YarnExecutionOptions): Promise<ExecutionResult> {
-  const command = ["yarn", "install"];
+  const command = ["yarn", "install", "--ignore-scripts"];
 
   if (options.frozenLockfile) {
     command.push("--frozen-lockfile");
@@ -79,7 +69,7 @@ export async function executeYarnBatchUpdate(
   if (entries.length === 0) return [];
 
   const versionSpecs = entries.map((e) => `${e.packageIdentity.name}@${e.toVersion}`);
-  const command = ["yarn", "add", ...versionSpecs];
+  const command = ["yarn", "add", ...versionSpecs, "--ignore-scripts"];
 
   if (options.frozenLockfile) {
     command.push("--frozen-lockfile");
@@ -125,6 +115,7 @@ export async function getYarnVersion(workingDirectory: string): Promise<string |
 async function executeCommand(
   command: string[],
   workingDirectory: string,
+  signal?: AbortSignal,
 ): Promise<ExecutionResult> {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
@@ -144,7 +135,8 @@ async function executeCommand(
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
       cwd: workingDirectory,
-      shell: process.platform === "win32",
+      shell: false,
+      signal,
     });
     return {
       success: true,
@@ -153,7 +145,16 @@ async function executeCommand(
       error: stderr || undefined,
     } as ExecutionResult;
   } catch (err: unknown) {
-    const error = err as { stdout?: string; stderr?: string; message?: string };
+    const error = err as { stdout?: string; stderr?: string; message?: string; name?: string };
+    // If aborted, don't treat as failure
+    if (error.name === "AbortError" || signal?.aborted) {
+      return {
+        success: false,
+        command,
+        output: error.stdout || "",
+        error: "Operation aborted",
+      } as ExecutionResult;
+    }
     return {
       success: false,
       command,

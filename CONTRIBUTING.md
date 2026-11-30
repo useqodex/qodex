@@ -35,7 +35,3 @@ npm run build
 ## Source policy
 
 The source-policy checker enforces file naming, identifier naming, and JavaScript prohibition. Policy failures block Pull Requests.
-
-## Internal documentation
-
-The `internal/` directory is private and gitignored. Do not force-add it to Git, publish it to npm, or include it in releases.

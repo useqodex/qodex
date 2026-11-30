@@ -369,7 +369,41 @@ export const TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
-        plan: { type: "object", description: "Update plan from qodex_plan_update" },
+        plan: {
+          type: "object",
+          description: "Update plan from qodex_plan_update",
+          properties: {
+            updates: {
+              type: "array",
+              description: "List of updates to execute",
+              items: {
+                type: "object",
+                properties: {
+                  packageName: { type: "string", description: "Package name" },
+                  currentVersion: { type: "string", description: "Current version" },
+                  targetVersion: { type: "string", description: "Target version" },
+                  type: { type: "string", enum: ["patch", "minor", "major"], description: "Update type" },
+                  isDirect: { type: "boolean", description: "Whether direct dependency" },
+                  isDevDependency: { type: "boolean", description: "Whether dev dependency" },
+                },
+                required: ["packageName", "targetVersion"],
+              },
+            },
+            conflicts: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  packageName: { type: "string" },
+                  reason: { type: "string" },
+                },
+                required: ["packageName", "reason"],
+              },
+            },
+            grouped: { type: "boolean" },
+          },
+          required: ["updates"],
+        },
       },
       required: ["rootPath", "plan"],
     },
@@ -470,7 +504,41 @@ export const TOOL_DEFINITIONS = [
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
-        plan: { type: "object", description: "Update plan from qodex_plan_update" },
+        plan: {
+          type: "object",
+          description: "Update plan from qodex_plan_update",
+          properties: {
+            updates: {
+              type: "array",
+              description: "List of updates to execute",
+              items: {
+                type: "object",
+                properties: {
+                  packageName: { type: "string", description: "Package name" },
+                  currentVersion: { type: "string", description: "Current version" },
+                  targetVersion: { type: "string", description: "Target version" },
+                  type: { type: "string", enum: ["patch", "minor", "major"], description: "Update type" },
+                  isDirect: { type: "boolean", description: "Whether direct dependency" },
+                  isDevDependency: { type: "boolean", description: "Whether dev dependency" },
+                },
+                required: ["packageName", "targetVersion"],
+              },
+            },
+            conflicts: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  packageName: { type: "string" },
+                  reason: { type: "string" },
+                },
+                required: ["packageName", "reason"],
+              },
+            },
+            grouped: { type: "boolean" },
+          },
+          required: ["updates"],
+        },
         action: { type: "string", enum: ["approve", "reject"], description: "Action to take" },
         reason: {
           type: "string",

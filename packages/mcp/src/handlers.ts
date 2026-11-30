@@ -23,6 +23,69 @@ interface BaseHandlerInput {
   [key: string]: unknown;
 }
 
+// Allowed registry hosts - only npm registry by default
+const ALLOWED_REGISTRY_HOSTS = ["registry.npmjs.org", "registry.yarnpkg.com"];
+
+/**
+ * Validates a registry URL to prevent SSRF attacks.
+ * Blocks private/internal addresses, localhost, and non-allowed hosts.
+ */
+function validateRegistryUrl(registryUrl: string): string {
+  try {
+    const url = new URL(registryUrl);
+
+    // Only allow https
+    if (url.protocol !== "https:") {
+      throw new Error("Only HTTPS registry URLs are allowed");
+    }
+
+    const hostname = url.hostname.toLowerCase();
+
+    // Block localhost and loopback
+    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
+      throw new Error("Localhost registry URLs are not allowed");
+    }
+
+    // Block private IP ranges (RFC 1918)
+    const ipv4 = hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (ipv4) {
+      const [, a, b] = ipv4.map(Number);
+      // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+      if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
+        throw new Error("Private IP registry URLs are not allowed");
+      }
+      // 169.254.0.0/16 (link-local)
+      if (a === 169 && b === 254) {
+        throw new Error("Link-local registry URLs are not allowed");
+      }
+      // 100.64.0.0/10 (CGNAT)
+      if (a === 100 && b >= 64 && b <= 127) {
+        throw new Error("CGNAT registry URLs are not allowed");
+      }
+    }
+
+    // Block link-local IPv6 (fe80::/10)
+    if (hostname.startsWith("fe80:")) {
+      throw new Error("Link-local IPv6 registry URLs are not allowed");
+    }
+
+    // Block unique local IPv6 (fc00::/7)
+    if (hostname.startsWith("fc") || hostname.startsWith("fd")) {
+      throw new Error("Unique local IPv6 registry URLs are not allowed");
+    }
+
+    // Only allow known registry hosts
+    if (!ALLOWED_REGISTRY_HOSTS.includes(hostname)) {
+      throw new Error(`Registry host '${hostname}' is not allowed. Allowed: ${ALLOWED_REGISTRY_HOSTS.join(", ")}`);
+    }
+
+    return registryUrl;
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new Error("Invalid registry URL");
+  }
+}
+
 export interface ScanHandlerInput {
   rootPath: string;
   includeTransitive?: boolean;
@@ -144,7 +207,8 @@ async function handleInspect(input: BaseHandlerInput): Promise<McpToolResult> {
   const { NpmRegistryClient } = await import("@qodex/registry");
   const packageName = input.packageName as string;
   const registry = input.registry as string | undefined;
-  const client = new NpmRegistryClient(registry || "https://registry.npmjs.org");
+  const validatedRegistry = registry ? validateRegistryUrl(registry) : "https://registry.npmjs.org";
+  const client = new NpmRegistryClient(validatedRegistry);
   const metadata = await client.getPackageMetadata(packageName);
 
   if (!metadata) {
@@ -278,7 +342,8 @@ async function handleVersions(input: BaseHandlerInput): Promise<McpToolResult> {
   const currentVersion = input.currentVersion as string;
   const registry = input.registry as string | undefined;
   const _strategy = input.strategy as "patch" | "minor" | "major" | "latest" | undefined;
-  const client = new NpmRegistryClient(registry || "https://registry.npmjs.org");
+  const validatedRegistry = registry ? validateRegistryUrl(registry) : "https://registry.npmjs.org";
+  const client = new NpmRegistryClient(validatedRegistry);
   const metadata = await client.getPackageMetadata(packageName);
 
   if (!metadata) {

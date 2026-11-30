@@ -10,6 +10,10 @@ interface JsonSchema {
   type?: string;
   properties?: Record<string, JsonSchema>;
   items?: JsonSchema;
+  required?: string[];
+  enum?: unknown[];
+  default?: unknown;
+  description?: string;
 }
 
 interface BaseHandlerInput {
@@ -19,9 +23,37 @@ interface BaseHandlerInput {
 
 function jsonSchemaToZodShape(schema: JsonSchema): z.ZodRawShape {
   const shape: z.ZodRawShape = {};
+  const requiredFields = new Set(schema.required || []);
+
   if (schema.properties) {
     for (const [key, value] of Object.entries(schema.properties)) {
-      shape[key] = jsonSchemaToZod(value);
+      let zodType = jsonSchemaToZod(value);
+
+      // Apply description if present
+      if (value.description) {
+        zodType = zodType.describe(value.description);
+      }
+
+      // Apply default if present
+      if (value.default !== undefined) {
+        zodType = zodType.default(value.default);
+      }
+
+      // Apply enum if present
+      if (value.enum && value.enum.length > 0) {
+        if (value.type === "string") {
+          zodType = z.enum(value.enum as [string, ...string[]]);
+        } else if (value.type === "number") {
+          zodType = z.enum(value.enum as [number, ...number[]]);
+        }
+      }
+
+      // Handle optional fields - if not in required, make optional
+      if (!requiredFields.has(key)) {
+        zodType = zodType.optional();
+      }
+
+      shape[key] = zodType;
     }
   }
   return shape;
@@ -38,7 +70,7 @@ function jsonSchemaToZod(schema: JsonSchema): z.ZodTypeAny {
     case "array":
       return z.array(jsonSchemaToZod(schema.items || {}));
     case "object":
-      return z.object(jsonSchemaToZodShape(schema));
+      return z.object(jsonSchemaToZodShape(schema)).passthrough();
     default:
       return z.unknown();
   }

@@ -118,8 +118,9 @@ export function parseLockfile(filePath: string): ParsedLockfile {
         const version = typeof entry.version === "string" ? entry.version : undefined;
         if (!version) continue;
 
-        // Package path is like "node_modules/lodash" -> name is "lodash"
-        const name = pkgPath.replace(/^node_modules\//, "");
+        // Package path is like "node_modules/lodash" or "node_modules/foo/node_modules/bar"
+        // Extract the actual package name (last segment after node_modules/)
+        const name = extractPackageNameFromPath(pkgPath);
 
         // Skip the root package entry (empty name).
         if (!name) {
@@ -156,6 +157,18 @@ export function parseLockfile(filePath: string): ParsedLockfile {
     rootDependencies,
     errors,
   };
+}
+
+/**
+ * Extracts the package name from a node_modules path.
+ * Handles nested node_modules: "node_modules/foo/node_modules/bar" -> "bar"
+ * Handles scoped packages: "node_modules/@scope/pkg" -> "@scope/pkg"
+ */
+function extractPackageNameFromPath(pkgPath: string): string {
+  // Split by node_modules/ and take the last segment
+  const segments = pkgPath.split("node_modules/");
+  const lastSegment = segments[segments.length - 1] || "";
+  return lastSegment;
 }
 
 /**

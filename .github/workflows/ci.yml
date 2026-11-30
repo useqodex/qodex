@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   check:
-    name: Validate (lint, type-check, test, build)
+    name: Validate (lint, type-check, test, build, source-policy)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -39,3 +39,6 @@ jobs:
 
       - name: Run build
         run: npm run build
+
+      - name: Run source policy check
+        run: npm run source-policy

@@ -12,7 +12,15 @@ import {
   OperationTracker,
 } from "@qodex/common/diagnostics";
 import type { FailedUpdate, UpdateEntry, UpdatePlan, UpdateResult } from "@qodex/domain";
-import { type BackendExecutionOptions, executeBatchUpdate, executeInstall } from "./backends";
+import {
+  type BackendExecutionOptions,
+  executeBatchUpdate,
+  executeInstall,
+  createIsolatedWorkspace,
+  applyWorkspaceChanges,
+  validatePackageName,
+  validateVersion,
+} from "./backends";
 
 export interface ExecutorOptions {
   workingDirectory: string;
@@ -22,6 +30,7 @@ export interface ExecutorOptions {
   timeoutMs?: number;
   cancellationToken?: ReturnType<typeof createCancellationToken>;
   diagnostics?: Diagnostics;
+  isolatedWorkspace?: boolean;
 }
 
 export interface ExecutionSummary {
@@ -53,6 +62,16 @@ export async function executeUpdatePlan(
   const cancellationToken = options.cancellationToken;
   const diagnostics = options.diagnostics ?? createDefaultDiagnostics({ minLevel: "info" });
   const tracker = new OperationTracker(diagnostics);
+  const useIsolatedWorkspace = options.isolatedWorkspace ?? !dryRun;
+
+  // Create AbortSignal from cancellation token for child process termination
+  let abortController: AbortController | null = null;
+  if (cancellationToken) {
+    abortController = new AbortController();
+    cancellationToken.onCancelled(() => {
+      abortController?.abort();
+    });
+  }
 
   const endOperation = tracker.startOperationAsync("executeUpdatePlan", { planId: plan?.planId });
 
@@ -74,16 +93,76 @@ export async function executeUpdatePlan(
     };
   }
 
+  // Validate all package names and versions before execution
+  for (const update of plan.updates) {
+    if (!validatePackageName(update.packageIdentity.name)) {
+      errors.push(`Invalid package name: ${update.packageIdentity.name}`);
+      failedUpdates.push({
+        packageIdentity: update.packageIdentity,
+        fromVersion: update.fromVersion,
+        toVersion: update.toVersion,
+        error: `Invalid package name: ${update.packageIdentity.name}`,
+      });
+    }
+    if (!validateVersion(update.toVersion)) {
+      errors.push(`Invalid version format: ${update.toVersion}`);
+      failedUpdates.push({
+        packageIdentity: update.packageIdentity,
+        fromVersion: update.fromVersion,
+        toVersion: update.toVersion,
+        error: `Invalid version format: ${update.toVersion}`,
+      });
+    }
+  }
+
+  if (errors.length > 0) {
+    endOperation.end(false, new Error(errors.join("; ")));
+    return {
+      planId: plan.planId,
+      success: false,
+      appliedUpdates: [],
+      failedUpdates,
+      lockfileRegenerated: false,
+      validationPassed: false,
+      error: errors.join("; "),
+      executedAt: new Date().toISOString(),
+    };
+  }
+
   diagnostics.info("Starting update execution", {
     operation: "executeUpdatePlan",
-    metadata: { dryRun, totalUpdates: plan.updates.length },
+    metadata: { dryRun, totalUpdates: plan.updates.length, isolatedWorkspace: useIsolatedWorkspace },
   });
+
+  // Create isolated workspace if not dry run
+  let isolatedWorkspace: { workspaceDir: string; cleanup: () => Promise<void> } | null = null;
+  if (useIsolatedWorkspace && !dryRun) {
+    try {
+      isolatedWorkspace = await createIsolatedWorkspace(options.workingDirectory);
+      diagnostics.info("Created isolated workspace", {
+        operation: "executeUpdatePlan",
+        metadata: { workspaceDir: isolatedWorkspace.workspaceDir },
+      });
+    } catch (error) {
+      const errorMsg = `Failed to create isolated workspace: ${error instanceof Error ? error.message : String(error)}`;
+      diagnostics.error(errorMsg, {
+        operation: "createIsolatedWorkspace",
+        cause: error instanceof Error ? error : new Error(String(error)),
+      });
+      errors.push(errorMsg);
+    }
+  }
+
+  const workingDirectory = isolatedWorkspace?.workspaceDir ?? options.workingDirectory;
 
   // Execute updates grouped by backend with timeout and cancellation
   const backendOptions: BackendExecutionOptions = {
-    workingDirectory: options.workingDirectory,
+    workingDirectory,
     dryRun,
     frozenLockfile: options.frozenLockfile,
+    isolatedWorkspace: useIsolatedWorkspace,
+    isolatedWorkspaceDir: isolatedWorkspace?.workspaceDir,
+    signal: abortController?.signal,
   };
 
   const executeWithSafety = async <T>(
@@ -120,6 +199,7 @@ export async function executeUpdatePlan(
       cause: error instanceof Error ? error : new Error(String(error)),
     });
     endOperation.end(false, error instanceof Error ? error : new Error(String(error)));
+    if (isolatedWorkspace) await isolatedWorkspace.cleanup();
     throw error;
   }
 
@@ -164,7 +244,10 @@ export async function executeUpdatePlan(
     // Detect primary backend for lockfile regeneration
     const primaryBackend = plan.updates[0]?.executionBackend ?? "npm";
     const installOptions: BackendExecutionOptions = {
-      workingDirectory: options.workingDirectory,
+      workingDirectory,
+      isolatedWorkspace: useIsolatedWorkspace,
+      isolatedWorkspaceDir: isolatedWorkspace?.workspaceDir,
+      signal: abortController?.signal,
     };
     if (options.frozenLockfile !== undefined) {
       installOptions.frozenLockfile = options.frozenLockfile;
@@ -198,6 +281,32 @@ export async function executeUpdatePlan(
     }
   }
 
+  // Apply changes from isolated workspace back to source directory
+  if (isolatedWorkspace && !dryRun && appliedUpdates.length > 0 && errors.length === 0) {
+    try {
+      await applyWorkspaceChanges(isolatedWorkspace.workspaceDir, options.workingDirectory);
+      diagnostics.info("Applied changes from isolated workspace to source directory", {
+        operation: "executeUpdatePlan",
+        metadata: { sourceDir: options.workingDirectory },
+      });
+    } catch (error) {
+      const errorMsg = `Failed to apply workspace changes: ${error instanceof Error ? error.message : String(error)}`;
+      errors.push(errorMsg);
+      diagnostics.error(errorMsg, {
+        operation: "applyWorkspaceChanges",
+        cause: error instanceof Error ? error : new Error(String(error)),
+      });
+    }
+  }
+
+  // Cleanup isolated workspace
+  if (isolatedWorkspace) {
+    await isolatedWorkspace.cleanup();
+    diagnostics.info("Cleaned up isolated workspace", {
+      operation: "executeUpdatePlan",
+    });
+  }
+
   const success = failedUpdates.length === 0 && errors.length === 0;
   diagnostics.info("Update execution completed", {
     operation: "executeUpdatePlan",
@@ -224,17 +333,55 @@ export async function executeSingleUpdate(
   entry: UpdateEntry,
   options: ExecutorOptions,
 ): Promise<{ success: boolean; command: string[]; output: string; error?: string }> {
-  const { executeUpdate } = await import("./backends");
+  const { executeUpdate, validatePackageName, validateVersion, createIsolatedWorkspace, applyWorkspaceChanges } = await import("./backends");
+
+  // Validate package name and version
+  if (!validatePackageName(entry.packageIdentity.name)) {
+    return {
+      success: false,
+      command: [],
+      output: "",
+      error: `Invalid package name: ${entry.packageIdentity.name}`,
+    };
+  }
+  if (!validateVersion(entry.toVersion)) {
+    return {
+      success: false,
+      command: [],
+      output: "",
+      error: `Invalid version format: ${entry.toVersion}`,
+    };
+  }
+
+  const dryRun = options.dryRun ?? true;
+  const useIsolatedWorkspace = options.isolatedWorkspace ?? !dryRun;
+
+  // Create AbortSignal from cancellation token
+  let abortController: AbortController | null = null;
+  if (options.cancellationToken) {
+    abortController = new AbortController();
+    options.cancellationToken.onCancelled(() => {
+      abortController?.abort();
+    });
+  }
+
+  let isolatedWorkspace: { workspaceDir: string; cleanup: () => Promise<void> } | null = null;
+  if (useIsolatedWorkspace && !dryRun) {
+    isolatedWorkspace = await createIsolatedWorkspace(options.workingDirectory);
+  }
+
+  const workingDirectory = isolatedWorkspace?.workspaceDir ?? options.workingDirectory;
+
   const backendOptions: BackendExecutionOptions = {
-    workingDirectory: options.workingDirectory,
+    workingDirectory,
+    dryRun,
+    frozenLockfile: options.frozenLockfile,
+    isolatedWorkspace: useIsolatedWorkspace,
+    isolatedWorkspaceDir: isolatedWorkspace?.workspaceDir,
+    signal: abortController?.signal,
   };
-  if (options.dryRun !== undefined) {
-    backendOptions.dryRun = options.dryRun;
-  }
-  if (options.frozenLockfile !== undefined) {
-    backendOptions.frozenLockfile = options.frozenLockfile;
-  }
-  return executeUpdate(
+
+  const result = await executeUpdate(
     {
       executionBackend: entry.executionBackend,
       packageIdentity: entry.packageIdentity,
@@ -242,6 +389,18 @@ export async function executeSingleUpdate(
     },
     backendOptions,
   );
+
+  // Apply changes from isolated workspace back to source directory
+  if (isolatedWorkspace && !dryRun && result.success) {
+    await applyWorkspaceChanges(isolatedWorkspace.workspaceDir, options.workingDirectory);
+  }
+
+  // Cleanup isolated workspace
+  if (isolatedWorkspace) {
+    await isolatedWorkspace.cleanup();
+  }
+
+  return result;
 }
 
 /**

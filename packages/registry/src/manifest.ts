@@ -48,20 +48,63 @@ export function discoverManifests(rootPath: string, workspacePatterns: string[])
 
 function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
   const results: string[] = [];
-  const globRoot = path.join(rootPath, pattern.replace(/\*.*/, ""));
-  try {
-    const entries = fs.readdirSync(globRoot, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        const candidate = path.join(globRoot, entry.name, "package.json");
-        if (fs.existsSync(candidate)) {
-          results.push(candidate);
+
+  /**
+   * Recursively walks the directory tree matching glob patterns.
+   * Supports * (single level) and ** (recursive) wildcards.
+   */
+  function walk(currentPath: string, patternParts: string[]): void {
+    if (patternParts.length === 0) {
+      // Check if currentPath is a package.json
+      if (currentPath.endsWith("package.json") && fs.existsSync(currentPath)) {
+        results.push(currentPath);
+      }
+      return;
+    }
+
+    const part = patternParts[0]!;
+    const remaining: string[] = patternParts.slice(1);
+
+    if (part === "**") {
+      // ** matches zero or more directories
+      // Option 1: match zero directories
+      walk(currentPath, remaining);
+      // Option 2: match one or more directories
+      try {
+        const entries = fs.readdirSync(currentPath, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            walk(path.join(currentPath, entry.name), patternParts);
+          }
         }
+      } catch {
+        // Directory doesn't exist or isn't readable
+      }
+    } else if (part === "*") {
+      // * matches exactly one directory level
+      try {
+        const entries = fs.readdirSync(currentPath, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            walk(path.join(currentPath, entry.name), remaining);
+          }
+        }
+      } catch {
+        // Directory doesn't exist or isn't readable
+      }
+    } else {
+      // Literal directory name
+      const nextPath = path.join(currentPath, part);
+      if (fs.existsSync(nextPath)) {
+        walk(nextPath, remaining);
       }
     }
-  } catch {
-    // Directory doesn't exist or isn't readable; skip.
   }
+
+  // Split pattern into parts
+  const patternParts: string[] = pattern.split(path.sep).filter((p) => p.length > 0);
+  walk(rootPath, patternParts);
+
   return results;
 }
 

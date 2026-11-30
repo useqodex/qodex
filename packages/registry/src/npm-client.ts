@@ -29,6 +29,8 @@ export class NpmRegistryClient implements RegistryClient {
       return cached;
     }
 
+    const externalSignal = options?.signal;
+
     const fetchOperation = async (
       signal: AbortSignal,
     ): Promise<PackageMetadataResponse | undefined> => {
@@ -61,10 +63,16 @@ export class NpmRegistryClient implements RegistryClient {
         retryableCategories: ["network", "timeout"],
       };
 
-      const timeoutMs = options?.signal ? undefined : 10000;
+      // Use external signal if provided, otherwise create a timeout signal
+      const timeoutMs = externalSignal ? undefined : 10000;
 
-      const result = await withRetry(async (signal) => {
-        const operationPromise = fetchOperation(signal);
+      const result = await withRetry(async (retrySignal) => {
+        // Combine external signal with retry signal
+        const combinedSignal = externalSignal
+          ? AbortSignal.any([externalSignal, retrySignal])
+          : retrySignal;
+
+        const operationPromise = fetchOperation(combinedSignal);
         if (timeoutMs) {
           return withTimeout(operationPromise, {
             timeoutMs,
