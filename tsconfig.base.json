@@ -19,6 +19,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "baseUrl": ".",
+    "ignoreDeprecations": "5.0",
     "paths": {
       "@qodex/domain": ["packages/domain/dist/types"],
       "@qodex/cli": ["packages/cli/dist/types"],
