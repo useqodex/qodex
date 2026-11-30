@@ -64,3 +64,6 @@ reports/
 
 .DS_Store
 Thumbs.db
+# Kilo & Serena local config
+.kilo/
+.serena/
