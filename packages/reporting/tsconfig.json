@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "ignoreDeprecations": "5.0",
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
@@ -28,3 +29,5 @@
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }
+
+
