@@ -26,6 +26,8 @@ import { AdvisoryError } from "./advisory";
 
 const osvApiBase = "https://api.osv.dev/v1";
 
+const DEFAULT_MAX_CACHE_SIZE = 500;
+
 interface OsvResponse {
   vulns?: OsvVulnerability[];
 }
@@ -100,11 +102,13 @@ export class OsvProvider implements AdvisoryProvider {
   readonly providerId = "osv";
   private baseUrl: string;
   private cache: Map<string, Advisory[]> = new Map();
+  private readonly maxCacheSize: number;
   private diagnostics: Diagnostics;
 
-  constructor(baseUrl = osvApiBase, diagnosticsOptions?: DiagnosticsOptions) {
+  constructor(baseUrl = osvApiBase, diagnosticsOptions?: DiagnosticsOptions, options?: { maxCacheSize?: number }) {
     this.baseUrl = baseUrl;
     this.diagnostics = createDiagnostics("risk:osv", diagnosticsOptions);
+    this.maxCacheSize = options?.maxCacheSize ?? DEFAULT_MAX_CACHE_SIZE;
   }
 
   async getAdvisories(
@@ -122,7 +126,7 @@ export class OsvProvider implements AdvisoryProvider {
     const response = await this.fetchWithRetry<OsvResponse>(url, options);
 
     if (!response.vulns || response.vulns.length === 0) {
-      this.cache.set(cacheKey, []);
+      this.setCache(cacheKey, []);
       return [];
     }
 
@@ -130,7 +134,7 @@ export class OsvProvider implements AdvisoryProvider {
       .map((v) => this.mapOsvVulnerability(v, packageName, ecosystem))
       .filter((a): a is Advisory => a !== null);
 
-    this.cache.set(cacheKey, advisories);
+    this.setCache(cacheKey, advisories);
     return advisories;
   }
 
@@ -184,6 +188,17 @@ export class OsvProvider implements AdvisoryProvider {
     }
 
     return { results, errors };
+  }
+
+  private setCache(key: string, value: Advisory[]): void {
+    // Implement LRU: remove oldest entry if at capacity
+    if (this.cache.size >= this.maxCacheSize && !this.cache.has(key)) {
+      const firstKey = this.cache.keys().next().value;
+      if (firstKey !== undefined) {
+        this.cache.delete(firstKey);
+      }
+    }
+    this.cache.set(key, value);
   }
 
   private async fetchWithRetry<T>(

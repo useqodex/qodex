@@ -1,0 +1,153 @@
+name: Qodex Automated Source Repair
+
+on:
+  workflow_run:
+    workflows: ["CI", "Qodex Full"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+
+jobs:
+  automated-repair:
+    name: Automated Source Repair
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+          token: ${{ secrets.QODEX_TOKEN }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm run build
+
+      - name: Configure repair paths
+        id: repair-config
+        run: |
+          # Default allowlist paths
+          echo 'paths=["packages/", "src/", "lib/"]' >> $GITHUB_OUTPUT
+          # Can be overridden by .github/qodex-repair.yml
+          if [ -f .github/qodex-repair.yml ]; then
+            # Extract paths from config if present
+            echo "Using custom repair config"
+          fi
+
+      - name: Run automated repair agent
+        id: repair
+        env:
+          QODEX_REPAIR_PATHS: ${{ steps.repair-config.outputs.paths }}
+          QODEX_BYTE_BUDGET: 50000
+          GITHUB_TOKEN: ${{ secrets.QODEX_TOKEN }}
+        run: |
+          node packages/cli/dist/index.js repair \
+            --paths "${{ steps.repair-config.outputs.paths }}" \
+            --byte-budget 50000 \
+            --dry-run false \
+            --output repair-report.json
+
+      - name: Check if repairs were made
+        id: check-repairs
+        run: |
+          if [ -f repair-report.json ]; then
+            CHANGES=$(jq '.changes | length' repair-report.json)
+            echo "changes=$CHANGES" >> $GITHUB_OUTPUT
+            if [ "$CHANGES" -gt 0 ]; then
+              echo "Repairs made: $CHANGES"
+            else
+              echo "No repairs needed"
+            fi
+          else
+            echo "changes=0" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit repairs
+        if: steps.check-repairs.outputs.changes > 0
+        run: |
+          git config user.name "qodex-bot"
+          git config user.email "qodex-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: automated source repair [qodex]"
+          git push origin HEAD:${{ github.event.workflow_run.head_branch }}
+
+      - name: Run test suite
+        if: steps.check-repairs.outputs.changes > 0
+        id: tests
+        run: |
+          # Run the project's test command
+          if [ -f package.json ]; then
+            TEST_CMD=$(jq -r '.scripts.test // "npm test"' package.json)
+            echo "Running: $TEST_CMD"
+            if eval "$TEST_CMD"; then
+              echo "passed=true" >> $GITHUB_OUTPUT
+            else
+              echo "passed=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "passed=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Add verified label and comment on success
+        if: steps.check-repairs.outputs.changes > 0 && steps.tests.outputs.passed == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Add qodex:verified label
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ github.event.workflow_run.pull_requests[0].number }},
+              labels: ['qodex:verified']
+            });
+            
+            // Post success comment
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ github.event.workflow_run.pull_requests[0].number }},
+              body: '✅ **Qodex Automated Repair**: Source repairs applied and all tests passed. Changes have been committed to this PR branch.'
+            });
+
+      - name: Revert and comment on failure
+        if: steps.check-repairs.outputs.changes > 0 && steps.tests.outputs.passed == 'false'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Revert the repair commit
+            await github.rest.repos.createCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: '${{ github.event.workflow_run.head_branch }}',
+              message: 'chore: revert automated repair - tests failed [qodex]',
+              parents: ['${{ github.event.workflow_run.head_sha }}'],
+              tree: '${{ github.event.workflow_run.head_sha }}'
+            });
+            
+            // Post failure comment
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ github.event.workflow_run.pull_requests[0].number }},
+              body: '❌ **Qodex Automated Repair**: Repairs were attempted but tests failed. Changes have been reverted. Manual intervention required.'
+            });

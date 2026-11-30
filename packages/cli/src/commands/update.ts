@@ -9,7 +9,12 @@ import type {
   UpdateCandidate,
   UpdateType,
 } from "@qodex/domain";
-import { discoverDependencies } from "@qodex/registry";
+import {
+  compareSemVer,
+  discoverDependencies,
+  NpmRegistryClient,
+  parseSemVer,
+} from "@qodex/registry";
 import { buildUpdateReport, renderCLI, type UpdateReportData } from "@qodex/reporting";
 import {
   defaultStrategyConfig,
@@ -97,47 +102,6 @@ function parseUpdateArgs(args: string[], dryRun: boolean): UpdateOptions {
   return options;
 }
 
-class NpmRegistryClient {
-  private cache = new Map<string, string[]>();
-  private baseUrl = "https://registry.npmjs.org";
-
-  async getAvailableVersions(packageName: string): Promise<string[]> {
-    const cached = this.cache.get(packageName);
-    if (cached) {
-      return cached;
-    }
-
-    try {
-      const response = await fetch(`${this.baseUrl}/${encodeURIComponent(packageName)}`, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(10000),
-      });
-
-      if (!response.ok) {
-        if (response.status === 404) {
-          return [];
-        }
-        throw new Error(`Registry request failed: ${response.status} ${response.statusText}`);
-      }
-
-      const data = (await response.json()) as {
-        versions?: Record<string, unknown>;
-        "dist-tags"?: Record<string, string>;
-      };
-
-      const versions = Object.keys(data.versions ?? {});
-
-      this.cache.set(packageName, versions);
-      return versions;
-    } catch (error) {
-      if (error instanceof Error && error.name === "TimeoutError") {
-        throw new Error(`Registry request timeout for ${packageName}`);
-      }
-      throw error;
-    }
-  }
-}
-
 function mapStrategyToUpdateType(strategy: UpdateStrategy): UpdateType {
   switch (strategy) {
     case "patch":
@@ -208,7 +172,13 @@ async function fetchUpdateCandidates(
     }
 
     try {
-      const availableVersions = await registryClient.getAvailableVersions(record.identity.name);
+      const metadata = await registryClient.getPackageMetadata(record.identity.name);
+
+      if (!metadata) {
+        continue;
+      }
+
+      const availableVersions = Object.keys(metadata.versions ?? {});
 
       if (availableVersions.length === 0) {
         continue;
@@ -225,14 +195,21 @@ async function fetchUpdateCandidates(
         continue;
       }
 
-      const rawUpdateType =
-        targetVersion.split(".")[0] !== record.resolvedVersion.split(".")[0]
-          ? "major"
-          : targetVersion.split(".")[1] !== record.resolvedVersion.split(".")[1]
-            ? "minor"
-            : "patch";
+      const currentParsed = parseSemVer(record.resolvedVersion);
+      const targetParsed = parseSemVer(targetVersion);
 
-      const updateType = mapStrategyToUpdateType(rawUpdateType as UpdateStrategy);
+      let rawUpdateType: UpdateStrategy = "patch";
+      if (currentParsed && targetParsed) {
+        if (targetParsed.major !== currentParsed.major) {
+          rawUpdateType = "major";
+        } else if (targetParsed.minor !== currentParsed.minor) {
+          rawUpdateType = "minor";
+        } else if (targetParsed.patch !== currentParsed.patch) {
+          rawUpdateType = "patch";
+        }
+      }
+
+      const updateType = mapStrategyToUpdateType(rawUpdateType);
 
       candidates.push({
         packageIdentity: record.identity,

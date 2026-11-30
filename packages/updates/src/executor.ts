@@ -410,13 +410,17 @@ export async function executeUpdatePlan(
   });
   endOperation.end(success, success ? undefined : new Error(errors.join("; ")));
 
+  // validationPassed reflects whether all pre-execution validations (package names, versions)
+  // passed, not whether the execution itself succeeded
+  const validationPassed = errors.length === 0;
+
   return {
     planId: plan.planId,
     success,
     appliedUpdates,
     failedUpdates,
     lockfileRegenerated,
-    validationPassed: success,
+    validationPassed,
     error: errors.length > 0 ? errors.join("; ") : undefined,
     executedAt: new Date().toISOString(),
   };

@@ -11,13 +11,17 @@ import type {
 } from "./registry.js";
 import { RegistryError } from "./registry.js";
 
+const DEFAULT_MAX_CACHE_SIZE = 500;
+
 export class NpmRegistryClient implements RegistryClient {
   readonly registryId = "npmjs";
   readonly baseUrl: string;
   private cache = new Map<string, PackageMetadataResponse>();
+  private readonly maxCacheSize: number;
 
-  constructor(baseUrl?: string) {
+  constructor(baseUrl?: string, options?: { maxCacheSize?: number }) {
     this.baseUrl = baseUrl || "https://registry.npmjs.org";
+    this.maxCacheSize = options?.maxCacheSize ?? DEFAULT_MAX_CACHE_SIZE;
   }
 
   async getPackageMetadata(
@@ -83,7 +87,7 @@ export class NpmRegistryClient implements RegistryClient {
       }, retryOptions);
 
       if (result.value !== undefined) {
-        this.cache.set(packageName, result.value);
+        this.setCache(packageName, result.value);
       }
       return result.value;
     } catch (error) {
@@ -101,6 +105,45 @@ export class NpmRegistryClient implements RegistryClient {
       };
       throw new QodexError(cause.message, "registry", "transient", "REGISTRY_ERROR", context);
     }
+  }
+
+  private setCache(key: string, value: PackageMetadataResponse): void {
+    // Implement LRU: remove oldest entry if at capacity
+    if (this.cache.size >= this.maxCacheSize && !this.cache.has(key)) {
+      const firstKey = this.cache.keys().next().value;
+      if (firstKey !== undefined) {
+        this.cache.delete(firstKey);
+      }
+    }
+    this.cache.set(key, value);
+  }
+
+  /** Clears the internal cache. */
+  clearCache(): void {
+    this.cache.clear();
+  }
+
+  /**
+   * Gets all available versions for a package.
+   * Returns an array of version strings sorted from newest to oldest.
+   */
+  async getAvailableVersions(packageName: string): Promise<string[]> {
+    const metadata = await this.getPackageMetadata(packageName);
+    if (!metadata) {
+      return [];
+    }
+    const versions = Object.keys(metadata.versions ?? {});
+    // Sort versions using semver (newest first)
+    return versions.sort((a, b) => {
+      const semverA = a.split(".").map(Number);
+      const semverB = b.split(".").map(Number);
+      for (let i = 0; i < Math.max(semverA.length, semverB.length); i++) {
+        const aPart = semverA[i] ?? 0;
+        const bPart = semverB[i] ?? 0;
+        if (aPart !== bPart) return bPart - aPart; // descending
+      }
+      return 0;
+    });
   }
 
   async getReleaseMetadata(

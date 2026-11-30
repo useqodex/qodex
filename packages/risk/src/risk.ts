@@ -12,8 +12,11 @@ import type {
 import type { Advisory, AdvisoryProvider, AffectedRange } from "./advisory";
 import { OsvProvider } from "./osv";
 import { compareSemVer, parseSemVer } from "@qodex/registry";
+import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 
 export type { RiskFinding } from "@qodex/domain";
+
+const riskDiagnostics = createDiagnostics("risk:engine", { minLevel: "warn" });
 
 /**
  * Risk analysis configuration.
@@ -194,7 +197,11 @@ export class RiskEngine {
         }
       } catch (error) {
         // Log error but continue with other providers
-        console.error(`Advisory provider ${provider.providerId} failed:`, error);
+        riskDiagnostics.error(`Advisory provider ${provider.providerId} failed`, {
+          operation: "queryAdvisories",
+          metadata: { provider: provider.providerId },
+          cause: error instanceof Error ? error : new Error(String(error)),
+        });
       }
     }
 
@@ -438,10 +445,45 @@ export class RiskEngine {
     records: DependencyRecord[],
     repositorySnapshot: RepositorySnapshot,
   ): RiskFinding | null {
-    void records;
-    void repositorySnapshot;
-    // In a real implementation, this would check registry metadata for deprecation
-    // For now, return null as we don't have deprecation data in DependencyRecord
+    const latestVersion = this.getLatestVersion(records);
+    const firstRecord = records[0];
+    if (!firstRecord || !latestVersion) return null;
+
+    const currentParsed = parseSemVer(firstRecord.resolvedVersion ?? "");
+    const latestParsed = parseSemVer(latestVersion);
+
+    // Deprecated signal: current version is at least one major behind latest
+    if (currentParsed && latestParsed && latestParsed.major - currentParsed.major >= 1) {
+      return {
+        findingId: `deprecated-${firstRecord.identity.name}-${firstRecord.resolvedVersion}`,
+        category: "package-health",
+        severity: "moderate",
+        score: 40,
+        confidence: "medium_confidence",
+        packageIdentity: firstRecord.identity,
+        evidence: [
+          {
+            evidenceId: `ev-deprecated-${firstRecord.identity.name}`,
+            evidenceType: "deprecation_notice",
+            source: "registry",
+            sourceReference: firstRecord.identity.registry,
+            repositorySnapshot: repositorySnapshot.path,
+            observedAt: new Date().toISOString(),
+            contentDigest: "",
+            excerpt: `Package ${firstRecord.identity.name} is at ${firstRecord.resolvedVersion}, latest is ${latestVersion}. Major version gap suggests deprecated or unmaintained status.`,
+            metadata: {
+              currentVersion: firstRecord.resolvedVersion,
+              latestVersion,
+              majorGap: latestParsed.major - currentParsed.major,
+            },
+          },
+        ],
+        sources: ["registry-version-gap"],
+        affectedFiles: [],
+        recommendation: `Consider migrating from ${firstRecord.identity.name}@${firstRecord.resolvedVersion} to ${latestVersion} or an actively maintained alternative.`,
+        ruleId: "deprecated-package",
+      };
+    }
     return null;
   }
 
@@ -449,10 +491,47 @@ export class RiskEngine {
     records: DependencyRecord[],
     repositorySnapshot: RepositorySnapshot,
   ): RiskFinding | null {
-    void records;
-    void repositorySnapshot;
-    // In a real implementation, this would check release dates
-    // For now, return null
+    const latestVersion = this.getLatestVersion(records);
+    const firstRecord = records[0];
+    if (!firstRecord || !latestVersion || !firstRecord.resolvedVersion) return null;
+
+    const currentParsed = parseSemVer(firstRecord.resolvedVersion);
+    const latestParsed = parseSemVer(latestVersion);
+    if (!currentParsed || !latestParsed) return null;
+
+    // Version age: major version difference of 3+ suggests stale dependency
+    const majorGap = latestParsed.major - currentParsed.major;
+    if (majorGap >= 3) {
+      return {
+        findingId: `version-age-${firstRecord.identity.name}-${firstRecord.resolvedVersion}`,
+        category: "package-health",
+        severity: majorGap >= 5 ? "high" : "moderate",
+        score: majorGap >= 5 ? 60 : 35,
+        confidence: "medium_confidence",
+        packageIdentity: firstRecord.identity,
+        evidence: [
+          {
+            evidenceId: `ev-version-age-${firstRecord.identity.name}`,
+            evidenceType: "maintenance_status",
+            source: "registry",
+            sourceReference: firstRecord.identity.registry,
+            repositorySnapshot: repositorySnapshot.path,
+            observedAt: new Date().toISOString(),
+            contentDigest: "",
+            excerpt: `Package ${firstRecord.identity.name} is at ${firstRecord.resolvedVersion}, latest is ${latestVersion}. ${majorGap} major version(s) behind.`,
+            metadata: {
+              currentVersion: firstRecord.resolvedVersion,
+              latestVersion,
+              majorGap,
+            },
+          },
+        ],
+        sources: ["registry-version-age"],
+        affectedFiles: [],
+        recommendation: `Package ${firstRecord.identity.name} is ${majorGap} major version(s) behind latest (${latestVersion}). Evaluate upgrade path and breaking changes.`,
+        ruleId: "unmaintained-package",
+      };
+    }
     return null;
   }
 
