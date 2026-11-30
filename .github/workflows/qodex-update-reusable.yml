@@ -1,0 +1,93 @@
+name: Qodex / Update (Reusable)
+description: Plan and apply dependency updates using Qodex
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to use
+        type: string
+        default: "22.x"
+        required: false
+      strategy:
+        description: Update strategy
+        type: string
+        default: "balanced"
+        required: false
+      dry-run:
+        description: Only plan updates, don't apply
+        type: boolean
+        default: true
+        required: false
+      create-pr:
+        description: Create a pull request with updates
+        type: boolean
+        default: true
+        required: false
+      pr-title:
+        description: Title for the update PR
+        type: string
+        default: "chore(deps): update dependencies"
+        required: false
+      config-path:
+        description: Path to Qodex config file
+        type: string
+        required: false
+      working-directory:
+        description: Working directory for the update
+        type: string
+        default: "."
+        required: false
+    outputs:
+      updates-planned:
+        description: Number of updates planned
+        value: ${{ jobs.update.outputs.updates-planned }}
+      update-result-path:
+        description: Path to the update result file
+        value: ${{ jobs.update.outputs.update-result-path }}
+    secrets:
+      github-token:
+        description: GitHub token for API access
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  update:
+    name: Plan Dependency Updates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    outputs:
+      updates-planned: ${{ steps.update.outputs.updates-planned }}
+      update-result-path: ${{ steps.update.outputs.update-result-path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Qodex Update
+        id: update
+        uses: qodex/action@v1
+        with:
+          mode: update
+          github-token: ${{ secrets.github-token || github.token }}
+          strategy: ${{ inputs.strategy }}
+          dry-run: ${{ inputs.dry-run }}
+          create-pr: ${{ inputs.create-pr }}
+          pr-title: ${{ inputs.pr-title }}
+          config-path: ${{ inputs.config-path }}

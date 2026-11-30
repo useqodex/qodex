@@ -1,0 +1,35 @@
+{
+  "name": "@qodex/remediation",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Automated remediation for dependency, security, compatibility, and migration issues",
+  "license": "Apache-2.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist coverage"
+  },
+  "dependencies": {
+    "@qodex/common": "workspace:*",
+    "@qodex/domain": "workspace:*",
+    "@qodex/updates": "workspace:*",
+    "@qodex/risk": "workspace:*",
+    "@qodex/sbom": "workspace:*",
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "@qodex/tsconfig": "workspace:*",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

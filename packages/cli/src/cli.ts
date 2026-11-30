@@ -4,10 +4,16 @@ import {
   type DiagnosticsOptions,
 } from "@qodex/common/diagnostics";
 import { cmdCi } from "./commands/ci";
+import { cmdCompletion } from "./commands/completion";
+import { cmdConfig } from "./commands/config";
 import { cmdDiff } from "./commands/diff";
 import { cmdExplain } from "./commands/explain";
 import { cmdGraph } from "./commands/graph";
+import { cmdHooks } from "./commands/hooks";
+import { cmdInit } from "./commands/init";
 import { cmdInspect } from "./commands/inspect";
+import { cmdKnowledge } from "./commands/knowledge";
+import { cmdOffline } from "./commands/offline";
 import { cmdPolicy } from "./commands/policy";
 import { cmdReport } from "./commands/report";
 import { cmdReview } from "./commands/review";
@@ -101,6 +107,12 @@ Commands:
   policy            Check policies
   ci                Analyze CI results
   review            Review changes
+  init              Initialize Qodex in repository
+  config            View/modify configuration
+  completion        Generate shell completion
+  hooks             Manage Git hooks
+  offline           Manage offline mode
+  knowledge         Manage local knowledge index
 
 Options:
   --format <json|markdown>  Output format
@@ -116,7 +128,14 @@ Examples:
   qodex scan
   qodex inspect lodash
   qodex update --dry-run --format json
-  qodex update --progress --offline`);
+  qodex update --progress --offline
+  qodex init --force
+  qodex config --get cli.format
+  qodex completion --shell bash --install
+  qodex hooks --install --pre-commit
+  qodex offline --enable
+  qodex knowledge --build
+  qodex knowledge --query "useState"`);
 }
 
 function printVersion(): void {
@@ -171,6 +190,32 @@ async function runCommand(
         return cmdCi(parsed.args, format, config, progressEnabled, diagnostics);
       case "review":
         return cmdReview(parsed.args, format, config, progressEnabled, diagnostics);
+      case "init":
+        return cmdInit(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
+      case "config":
+        return cmdConfig(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
+      case "completion":
+        return cmdCompletion(
+          parsed.args,
+          format,
+          parsed.dryRun,
+          config,
+          progressEnabled,
+          diagnostics,
+        );
+      case "hooks":
+        return cmdHooks(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
+      case "offline":
+        return cmdOffline(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
+      case "knowledge":
+        return cmdKnowledge(
+          parsed.args,
+          format,
+          parsed.dryRun,
+          config,
+          progressEnabled,
+          diagnostics,
+        );
       default:
         return {
           exitCode: ExitCode.Misuse,

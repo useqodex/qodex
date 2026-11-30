@@ -1,0 +1,82 @@
+name: Qodex / Risk Analysis (Reusable)
+description: Analyze dependency risks in a repository using Qodex
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to use
+        type: string
+        default: "22.x"
+        required: false
+      fail-on-risk:
+        description: Fail the workflow if risk is above threshold
+        type: boolean
+        default: true
+        required: false
+      risk-min-severity:
+        description: Minimum severity level to fail on
+        type: string
+        default: "moderate"
+        required: false
+      config-path:
+        description: Path to Qodex config file
+        type: string
+        required: false
+      working-directory:
+        description: Working directory for the analysis
+        type: string
+        default: "."
+        required: false
+    outputs:
+      risk-score:
+        description: Overall risk score
+        value: ${{ jobs.risk.outputs.risk-score }}
+      risk-result-path:
+        description: Path to the risk result file
+        value: ${{ jobs.risk.outputs.risk-result-path }}
+    secrets:
+      github-token:
+        description: GitHub token for API access
+        required: false
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  checks: write
+
+jobs:
+  risk:
+    name: Analyze Dependency Risks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    outputs:
+      risk-score: ${{ steps.risk.outputs.risk-score }}
+      risk-result-path: ${{ steps.risk.outputs.risk-result-path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Qodex Risk Analysis
+        id: risk
+        uses: qodex/action@v1
+        with:
+          mode: risk
+          github-token: ${{ secrets.github-token || github.token }}
+          fail-on-risk: ${{ inputs.fail-on-risk }}
+          risk-min-severity: ${{ inputs.risk-min-severity }}
+          config-path: ${{ inputs.config-path }}

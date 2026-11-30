@@ -85,6 +85,8 @@ const defaultConfig: QodexConfig = {
   },
 };
 
+export { defaultConfig };
+
 async function findConfigFile(startPath: string): Promise<string | undefined> {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
@@ -133,6 +135,8 @@ function mergeConfig(defaultConfig: QodexConfig, userConfig: QodexConfig): Qodex
     registry: { ...defaultConfig.registry, ...userConfig.registry },
   };
 }
+
+export { mergeConfig };
 
 export function getConfigValue<T>(config: QodexConfig, path: string, fallback: T): T {
   const keys = path.split(".");

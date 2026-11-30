@@ -1,0 +1,45 @@
+{
+  "name": "@qodex/sbom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SBOM generation and ingestion (SPDX, CycloneDX)",
+  "license": "Apache-2.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./spdx": {
+      "types": "./dist/spdx.d.ts",
+      "import": "./dist/spdx.js"
+    },
+    "./cyclonedx": {
+      "types": "./dist/cyclonedx.d.ts",
+      "import": "./dist/cyclonedx.js"
+    },
+    "./normalize": {
+      "types": "./dist/normalize.d.ts",
+      "import": "./dist/normalize.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist coverage"
+  },
+  "devDependencies": {
+    "@qodex/common": "file:../common",
+    "@qodex/domain": "file:../domain",
+    "@qodex/plugin-sdk": "file:../plugin-sdk",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  },
+  "dependencies": {
+    "zod": "^3.22.0"
+  }
+}

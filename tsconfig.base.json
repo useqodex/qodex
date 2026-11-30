@@ -28,7 +28,7 @@
       "@qodex/pr": ["packages/pr/dist/types"],
       "@qodex/ci": ["packages/ci/dist/types"],
       "@qodex/intelligence": ["packages/intelligence/dist/types"],
-      "@qodex/reporting": ["packages/reporting/dist/types"],
+      "@qodex/reporting": ["packages/reporting/dist"],
       "@qodex/common": ["packages/common/dist/types"]
     }
   },

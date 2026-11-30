@@ -1,8 +1,14 @@
 export { cmdCi } from "./ci";
+export { cmdCompletion } from "./completion";
+export { cmdConfig } from "./config";
 export { cmdDiff } from "./diff";
 export { cmdExplain } from "./explain";
 export { cmdGraph } from "./graph";
+export { cmdHooks } from "./hooks";
+export { cmdInit } from "./init";
 export { cmdInspect } from "./inspect";
+export { cmdKnowledge } from "./knowledge";
+export { cmdOffline } from "./offline";
 export { cmdPolicy } from "./policy";
 export { cmdReport } from "./report";
 export { cmdReview } from "./review";

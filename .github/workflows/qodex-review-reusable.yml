@@ -1,0 +1,75 @@
+name: Qodex / Review (Reusable)
+description: Review dependency changes in a pull request using Qodex
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version to use
+        type: string
+        default: "22.x"
+        required: false
+      fail-on-breaking:
+        description: Fail the workflow if breaking changes detected
+        type: boolean
+        default: true
+        required: false
+      config-path:
+        description: Path to Qodex config file
+        type: string
+        required: false
+      working-directory:
+        description: Working directory for the review
+        type: string
+        default: "."
+        required: false
+    outputs:
+      breaking-changes:
+        description: Number of breaking changes detected
+        value: ${{ jobs.review.outputs.breaking-changes }}
+      review-result-path:
+        description: Path to the review result file
+        value: ${{ jobs.review.outputs.review-result-path }}
+    secrets:
+      github-token:
+        description: GitHub token for API access
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  review:
+    name: Review Dependency Changes
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    outputs:
+      breaking-changes: ${{ steps.review.outputs.breaking-changes }}
+      review-result-path: ${{ steps.review.outputs.review-result-path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Qodex Review
+        id: review
+        uses: qodex/action@v1
+        with:
+          mode: review
+          github-token: ${{ secrets.github-token || github.token }}
+          fail-on-breaking: ${{ inputs.fail-on-breaking }}
+          config-path: ${{ inputs.config-path }}
