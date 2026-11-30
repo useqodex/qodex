@@ -1,5 +1,17 @@
 // OSV (Open Source Vulnerabilities) adapter
 
+import {
+  type RetryOptions,
+  type TimeoutOptions,
+  withRetry,
+  withTimeout,
+} from "@qodex/common/async";
+import {
+  createDiagnostics,
+  type Diagnostics,
+  type DiagnosticsOptions,
+} from "@qodex/common/diagnostics";
+import { type ErrorContext, isQodexError, QodexError } from "@qodex/common/errors";
 import type {
   Advisory,
   AdvisoryErrorCode,
@@ -88,9 +100,11 @@ export class OsvProvider implements AdvisoryProvider {
   readonly providerId = "osv";
   private baseUrl: string;
   private cache: Map<string, Advisory[]> = new Map();
+  private diagnostics: Diagnostics;
 
-  constructor(baseUrl = osvApiBase) {
+  constructor(baseUrl = osvApiBase, diagnosticsOptions?: DiagnosticsOptions) {
     this.baseUrl = baseUrl;
+    this.diagnostics = createDiagnostics("risk:osv", diagnosticsOptions);
   }
 
   async getAdvisories(
@@ -181,30 +195,42 @@ export class OsvProvider implements AdvisoryProvider {
     const retryCount = options?.retryCount ?? 0;
     const timeout = options?.timeout ?? 30000;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    this.diagnostics.debug("Fetching OSV data", {
+      operation: "fetchWithRetry",
+      metadata: { url, retryCount },
+    });
 
-    if (options?.signal) {
-      options.signal.addEventListener("abort", () => controller.abort());
-    }
-
-    try {
+    const fetchOperation = async (signal: AbortSignal): Promise<T> => {
       const response = await fetch(url, {
         ...init,
-        signal: controller.signal,
+        signal,
       });
-
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         if (response.status === 429 && retryCount < maxRetries) {
           const retryAfter = response.headers.get("Retry-After");
           const delay = retryAfter ? parseInt(retryAfter, 10) * 1000 : 2 ** retryCount * 1000;
+          this.diagnostics.warn("OSV rate limited, retrying", {
+            operation: "fetchWithRetry",
+            metadata: {
+              status: response.status,
+              retryCount,
+              delay,
+            },
+          });
           await this.sleep(delay);
           return this.fetchWithRetry<T>(url, { ...options, retryCount: retryCount + 1 }, init);
         }
 
         const code = this.mapHttpStatusToCode(response.status);
+        this.diagnostics.error("OSV API error", {
+          operation: "fetchWithRetry",
+          metadata: {
+            status: response.status,
+            statusText: response.statusText,
+            code,
+          },
+        });
         throw new AdvisoryError(
           `OSV API error: ${response.status} ${response.statusText}`,
           code,
@@ -214,9 +240,32 @@ export class OsvProvider implements AdvisoryProvider {
       }
 
       return (await response.json()) as T;
-    } catch (error) {
-      clearTimeout(timeoutId);
+    };
 
+    try {
+      const retryOptions: Partial<RetryOptions> = {
+        maxAttempts: maxRetries,
+        baseDelayMs: 1000,
+        maxDelayMs: 10000,
+        backoffMultiplier: 2,
+        retryableCategories: ["network", "timeout"],
+      };
+
+      const timeoutOptions: TimeoutOptions = {
+        timeoutMs: timeout,
+        operationName: `osv:fetch:${new URL(url).pathname}`,
+      };
+
+      const result = await withRetry(async (signal) => {
+        const operationPromise = fetchOperation(signal);
+        return withTimeout(operationPromise, timeoutOptions);
+      }, retryOptions);
+
+      return result.value;
+    } catch (error) {
+      if (isQodexError(error)) {
+        throw error;
+      }
       if (error instanceof AdvisoryError) {
         throw error;
       }
@@ -231,11 +280,9 @@ export class OsvProvider implements AdvisoryProvider {
         return this.fetchWithRetry<T>(url, { ...options, retryCount: retryCount + 1 }, init);
       }
 
-      throw new AdvisoryError(
-        error instanceof Error ? error.message : "Network error",
-        "network_error",
-        true,
-      );
+      const cause = error instanceof Error ? error : new Error(String(error));
+      const context: ErrorContext = { operation: "fetchWithRetry", cause };
+      throw new QodexError(cause.message, "network", "transient", "NETWORK_ERROR", context);
     }
   }
 

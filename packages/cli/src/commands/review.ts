@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import { buildReviewReport, type ReviewReportData, renderCLI } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
@@ -9,10 +10,12 @@ export async function cmdReview(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
   void args;
+  void diagnostics;
 
   // Placeholder - will be implemented in Phase 11
   const reportData: ReviewReportData = {

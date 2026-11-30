@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type {
   CiFinding,
   EvidenceRecord,
@@ -119,9 +120,11 @@ export async function cmdReport(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
+  void diagnostics;
   const options = parseReportArgs(args);
   const outputFormat = options.format ?? format;
 

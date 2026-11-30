@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import { DependencyGraph, type GraphEdge, type GraphNode } from "@qodex/graph";
 import { discoverDependencies } from "@qodex/registry";
 import type { QodexConfig } from "../config";
@@ -10,6 +11,7 @@ export async function cmdGraph(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
@@ -20,6 +22,10 @@ export async function cmdGraph(
     discovery = discoverDependencies({ startPath });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("graph failed", {
+      operation: "graph",
+      cause: error instanceof Error ? error : new Error(message),
+    });
     return {
       exitCode: ExitCode.GeneralError,
       output: `graph failed: ${message}`,

@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
 import type { OutputFormat } from "../output";
@@ -8,9 +9,11 @@ export async function cmdVersions(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
+  void diagnostics;
   const packageName = args[0];
   if (!packageName) {
     return {

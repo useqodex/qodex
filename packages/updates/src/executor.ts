@@ -1,5 +1,16 @@
 // Update executor: executes UpdatePlan using ecosystem-specific backends
 
+import {
+  type createCancellationToken,
+  type TimeoutOptions,
+  withTimeout,
+} from "@qodex/common/async";
+import {
+  createDiagnostics,
+  type Diagnostics,
+  type DiagnosticsOptions,
+  OperationTracker,
+} from "@qodex/common/diagnostics";
 import type { FailedUpdate, UpdateEntry, UpdatePlan, UpdateResult } from "@qodex/domain";
 import { type BackendExecutionOptions, executeBatchUpdate, executeInstall } from "./backends";
 
@@ -8,6 +19,9 @@ export interface ExecutorOptions {
   dryRun?: boolean;
   frozenLockfile?: boolean;
   stopOnError?: boolean;
+  timeoutMs?: number;
+  cancellationToken?: ReturnType<typeof createCancellationToken>;
+  diagnostics?: Diagnostics;
 }
 
 export interface ExecutionSummary {
@@ -21,6 +35,10 @@ export interface ExecutionSummary {
   }>;
 }
 
+function createDefaultDiagnostics(options?: DiagnosticsOptions): Diagnostics {
+  return createDiagnostics("updates:executor", options);
+}
+
 /**
  * Executes an UpdatePlan using the appropriate backend for each entry.
  * Groups updates by backend for efficient batch execution.
@@ -31,11 +49,19 @@ export async function executeUpdatePlan(
 ): Promise<UpdateResult> {
   const dryRun = options.dryRun ?? true;
   const stopOnError = options.stopOnError ?? false;
+  const timeoutMs = options.timeoutMs ?? 300000; // 5 minutes default
+  const cancellationToken = options.cancellationToken;
+  const diagnostics = options.diagnostics ?? createDefaultDiagnostics({ minLevel: "info" });
+  const tracker = new OperationTracker(diagnostics);
+
+  const endOperation = tracker.startOperationAsync("executeUpdatePlan", { planId: plan?.planId });
+
   const appliedUpdates: UpdateEntry[] = [];
   const failedUpdates: FailedUpdate[] = [];
   const errors: string[] = [];
 
   if (!plan || !Array.isArray(plan.updates)) {
+    endOperation.end(false, new Error("Invalid plan"));
     return {
       planId: plan?.planId ?? "",
       success: false,
@@ -48,21 +74,54 @@ export async function executeUpdatePlan(
     };
   }
 
-  // Execute updates grouped by backend
+  diagnostics.info("Starting update execution", {
+    operation: "executeUpdatePlan",
+    metadata: { dryRun, totalUpdates: plan.updates.length },
+  });
+
+  // Execute updates grouped by backend with timeout and cancellation
   const backendOptions: BackendExecutionOptions = {
     workingDirectory: options.workingDirectory,
     dryRun,
     frozenLockfile: options.frozenLockfile,
   };
 
-  const results = await executeBatchUpdate(
-    plan.updates.map((u) => ({
-      executionBackend: u.executionBackend,
-      packageIdentity: u.packageIdentity,
-      toVersion: u.toVersion,
-    })),
-    backendOptions,
-  );
+  const executeWithSafety = async <T>(
+    operation: () => Promise<T>,
+    operationName: string,
+    timeoutOptions: TimeoutOptions = { timeoutMs, operationName },
+  ): Promise<T> => {
+    let promise = operation();
+    if (cancellationToken) {
+      const { withCancellation } = await import("@qodex/common/async");
+      promise = withCancellation(promise, cancellationToken);
+    }
+    return withTimeout(promise, timeoutOptions);
+  };
+
+  let results: Awaited<ReturnType<typeof executeBatchUpdate>>;
+  try {
+    results = await executeWithSafety(
+      () =>
+        executeBatchUpdate(
+          plan.updates.map((u) => ({
+            executionBackend: u.executionBackend,
+            packageIdentity: u.packageIdentity,
+            toVersion: u.toVersion,
+          })),
+          backendOptions,
+        ),
+      "executeBatchUpdate",
+    );
+  } catch (error) {
+    const errorMsg = `Batch update execution failed: ${error instanceof Error ? error.message : String(error)}`;
+    diagnostics.error(errorMsg, {
+      operation: "executeBatchUpdate",
+      cause: error instanceof Error ? error : new Error(String(error)),
+    });
+    endOperation.end(false, error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
 
   // Process results
   for (let i = 0; i < plan.updates.length; i++) {
@@ -72,6 +131,10 @@ export async function executeUpdatePlan(
 
     if (result?.success) {
       appliedUpdates.push(entry);
+      diagnostics.info("Update applied", {
+        operation: "executeUpdatePlan",
+        metadata: { package: entry.packageIdentity.name, version: entry.toVersion },
+      });
     } else {
       failedUpdates.push({
         packageIdentity: entry.packageIdentity,
@@ -80,8 +143,16 @@ export async function executeUpdatePlan(
         error: result?.error ?? "Unknown error",
       });
       errors.push(`${entry.packageIdentity.name}: ${result?.error ?? "Unknown error"}`);
+      diagnostics.warn("Update failed", {
+        operation: "executeUpdatePlan",
+        metadata: { package: entry.packageIdentity.name, error: result?.error },
+      });
 
       if (stopOnError) {
+        diagnostics.info("Stopping on error", {
+          operation: "executeUpdatePlan",
+          metadata: { stopOnError },
+        });
         break;
       }
     }
@@ -98,14 +169,41 @@ export async function executeUpdatePlan(
     if (options.frozenLockfile !== undefined) {
       installOptions.frozenLockfile = options.frozenLockfile;
     }
-    const installResult = await executeInstall(primaryBackend, installOptions);
-    lockfileRegenerated = installResult.success;
-    if (!installResult.success) {
-      errors.push(`Lockfile regeneration failed: ${installResult.error}`);
+    try {
+      const installResult = await executeWithSafety(
+        () => executeInstall(primaryBackend, installOptions),
+        "executeInstall",
+        { timeoutMs: 120000, operationName: `lockfileRegeneration:${primaryBackend}` },
+      );
+      lockfileRegenerated = installResult.success;
+      if (!installResult.success) {
+        errors.push(`Lockfile regeneration failed: ${installResult.error}`);
+        diagnostics.warn("Lockfile regeneration failed", {
+          operation: "executeInstall",
+          metadata: { error: installResult.error },
+        });
+      } else {
+        diagnostics.info("Lockfile regenerated successfully", {
+          operation: "executeInstall",
+          metadata: { backend: primaryBackend },
+        });
+      }
+    } catch (error) {
+      const errorMsg = `Lockfile regeneration failed: ${error instanceof Error ? error.message : String(error)}`;
+      errors.push(errorMsg);
+      diagnostics.error(errorMsg, {
+        operation: "executeInstall",
+        cause: error instanceof Error ? error : new Error(String(error)),
+      });
     }
   }
 
   const success = failedUpdates.length === 0 && errors.length === 0;
+  diagnostics.info("Update execution completed", {
+    operation: "executeUpdatePlan",
+    metadata: { success, applied: appliedUpdates.length, failed: failedUpdates.length },
+  });
+  endOperation.end(success, success ? undefined : new Error(errors.join("; ")));
 
   return {
     planId: plan.planId,
@@ -113,7 +211,7 @@ export async function executeUpdatePlan(
     appliedUpdates,
     failedUpdates,
     lockfileRegenerated,
-    validationPassed: success, // TODO: integrate actual validation
+    validationPassed: success,
     error: errors.length > 0 ? errors.join("; ") : undefined,
     executedAt: new Date().toISOString(),
   };

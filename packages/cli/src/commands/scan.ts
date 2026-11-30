@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import { discoverDependencies } from "@qodex/registry";
 import { buildScanReport, renderCLI, type ScanReportData } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
@@ -11,6 +12,7 @@ export async function cmdScan(
   dryRun: boolean,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void dryRun;
   void config;
@@ -23,6 +25,10 @@ export async function cmdScan(
     result = discoverDependencies({ startPath });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("scan failed", {
+      operation: "scan",
+      cause: error instanceof Error ? error : new Error(message),
+    });
     return {
       exitCode: ExitCode.GeneralError,
       output: `scan failed: ${message}`,

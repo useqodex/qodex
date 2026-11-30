@@ -18,6 +18,7 @@
   "dependencies": {
     "@actions/core": "^1.11.1",
     "@actions/github": "^6.0.0",
+    "@qodex/common": "0.1.0",
     "@qodex/domain": "0.1.0",
     "@qodex/registry": "0.1.0",
     "@qodex/graph": "0.1.0",

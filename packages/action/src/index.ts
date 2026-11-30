@@ -2,11 +2,18 @@
 
 import * as core from "@actions/core";
 import * as github from "@actions/github";
+import {
+  createCancellationToken,
+  isQodexError,
+  withCancellation,
+  withTimeout,
+} from "@qodex/common";
 import type {
   PackageIdentity,
   ReleaseChannel,
   ReleaseMetadata,
   RepositorySnapshot,
+  RiskFinding,
   RiskSeverity,
   UpdateType,
 } from "@qodex/domain";
@@ -244,8 +251,10 @@ function createGitHubContext(prInfo: PRInfo): {
 async function runScan(
   inputs: ActionInputs,
   prInfo: PRInfo,
+  _token: ReturnType<typeof createCancellationToken>,
 ): Promise<{ output: string; exitCode: number; report: ScanReportData }> {
   const startTime = Date.now();
+  // discoverDependencies is synchronous, so no need for timeout/cancellation
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
 
   const reportData: ScanReportData = {
@@ -294,17 +303,25 @@ async function runScan(
 async function runRisk(
   inputs: ActionInputs,
   prInfo: PRInfo,
+  token: ReturnType<typeof createCancellationToken>,
 ): Promise<{ output: string; exitCode: number; report: RiskReportData }> {
   const startTime = Date.now();
+  // discoverDependencies is synchronous
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
 
   const riskConfig = defaultRiskConfig();
   riskConfig.minSeverity = inputs.riskMinSeverity as RiskSeverity;
 
   const riskEngine = new RiskEngine(riskConfig);
-  const analysisResult = await riskEngine.analyze(
-    discoveryResult.records,
-    createRepositorySnapshot(discoveryResult.repository, prInfo),
+  const analysisResult = await withTimeout(
+    withCancellation(
+      riskEngine.analyze(
+        discoveryResult.records,
+        createRepositorySnapshot(discoveryResult.repository, prInfo),
+      ),
+      token,
+    ),
+    { timeoutMs: 180000, operationName: "riskEngine.analyze" },
   );
 
   const policyEvaluator = new PolicyEvaluator(defaultPolicies);
@@ -314,7 +331,10 @@ async function runRisk(
     repository: discoveryResult.repository,
     scannedPackages: analysisResult.scannedPackages,
     advisoriesFound: analysisResult.advisoriesFound,
-    findings: analysisResult.findings.map((f) => ({ ...f, severity: mapRiskSeverity(f.severity) })),
+    findings: analysisResult.findings.map((f: RiskFinding) => ({
+      ...f,
+      severity: mapRiskSeverity(f.severity),
+    })),
     policyEvaluation: {
       matched: policyResult.matched.map((m) => ({
         findingId: m.finding.findingId,
@@ -381,8 +401,10 @@ async function runRisk(
 async function runUpdate(
   inputs: ActionInputs,
   prInfo: PRInfo,
+  _token: ReturnType<typeof createCancellationToken>,
 ): Promise<{ output: string; exitCode: number; report: UpdateReportData }> {
   const startTime = Date.now();
+  // discoverDependencies is synchronous
   const discoveryResult = discoverDependencies({ startPath: inputs.workingDirectory });
 
   // Create update candidates from records
@@ -612,11 +634,17 @@ async function createCheckRun(
 }
 
 async function main(): Promise<void> {
+  const token = createCancellationToken();
+  const _diagnostics = core.debug ? core.debug : console.debug;
+
   try {
     const inputs = getInputs();
     core.info(`Running qodex in ${inputs.mode} mode`);
 
-    const prInfo = await getPRInfo(inputs.githubToken);
+    const prInfo = await withTimeout(getPRInfo(inputs.githubToken), {
+      timeoutMs: 30000,
+      operationName: "getPRInfo",
+    });
 
     if (!shouldRunOnFork(prInfo)) {
       core.setOutput("exit-code", "0");
@@ -639,15 +667,15 @@ async function main(): Promise<void> {
 
     switch (inputs.mode) {
       case "scan":
-        result = await runScan(inputs, prInfo);
+        result = await runScan(inputs, prInfo, token);
         core.setOutput("scan-result", result.output);
         break;
       case "risk":
-        result = await runRisk(inputs, prInfo);
+        result = await runRisk(inputs, prInfo, token);
         core.setOutput("risk-result", result.output);
         break;
       case "update":
-        result = await runUpdate(inputs, prInfo);
+        result = await runUpdate(inputs, prInfo, token);
         core.setOutput("update-result", result.output);
         break;
       default:
@@ -717,6 +745,18 @@ async function main(): Promise<void> {
       core.setFailed(`qodex ${inputs.mode} failed with exit code ${result.exitCode}`);
     }
   } catch (error) {
+    if (isQodexError(error)) {
+      if (error.category === "cancellation") {
+        core.setFailed("Action was cancelled");
+        return;
+      }
+      if (error.category === "timeout") {
+        core.setFailed(`Action timed out: ${error.message}`);
+        return;
+      }
+      core.setFailed(`Action failed: ${error.message}`);
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     core.setFailed(`Action failed: ${message}`);
   }

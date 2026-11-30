@@ -1,3 +1,8 @@
+import {
+  createDiagnostics,
+  type Diagnostics,
+  type DiagnosticsOptions,
+} from "@qodex/common/diagnostics";
 import { cmdCi } from "./commands/ci";
 import { cmdDiff } from "./commands/diff";
 import { cmdExplain } from "./commands/explain";
@@ -118,6 +123,10 @@ function printVersion(): void {
   console.log("qodex 0.1.0");
 }
 
+function createDiagnosticsInstance(options?: DiagnosticsOptions): Diagnostics {
+  return createDiagnostics("cli", options);
+}
+
 async function runCommand(
   parsed: ParsedArgs,
   config: Awaited<ReturnType<typeof loadConfig>>,
@@ -128,6 +137,10 @@ async function runCommand(
     format,
   });
 
+  const diagnostics = createDiagnosticsInstance({
+    minLevel: config.cli?.verbose ? "debug" : "info",
+  });
+
   if (progressEnabled) {
     startProgress("Initializing", { enabled: true, format });
   }
@@ -135,29 +148,29 @@ async function runCommand(
   try {
     switch (parsed.command) {
       case "scan":
-        return cmdScan(parsed.args, format, parsed.dryRun, config, progressEnabled);
+        return cmdScan(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
       case "inspect":
-        return cmdInspect(parsed.args, format, config, progressEnabled);
+        return cmdInspect(parsed.args, format, config, progressEnabled, diagnostics);
       case "graph":
-        return cmdGraph(parsed.args, format, config, progressEnabled);
+        return cmdGraph(parsed.args, format, config, progressEnabled, diagnostics);
       case "versions":
-        return cmdVersions(parsed.args, format, config, progressEnabled);
+        return cmdVersions(parsed.args, format, config, progressEnabled, diagnostics);
       case "update":
-        return cmdUpdate(parsed.args, format, parsed.dryRun, config, progressEnabled);
+        return cmdUpdate(parsed.args, format, parsed.dryRun, config, progressEnabled, diagnostics);
       case "diff":
-        return cmdDiff(parsed.args, format, config, progressEnabled);
+        return cmdDiff(parsed.args, format, config, progressEnabled, diagnostics);
       case "explain":
-        return cmdExplain(parsed.args, format, config, progressEnabled);
+        return cmdExplain(parsed.args, format, config, progressEnabled, diagnostics);
       case "risk":
-        return cmdRisk(parsed.args, format, config, progressEnabled);
+        return cmdRisk(parsed.args, format, config, progressEnabled, diagnostics);
       case "report":
-        return cmdReport(parsed.args, format, config, progressEnabled);
+        return cmdReport(parsed.args, format, config, progressEnabled, diagnostics);
       case "policy":
-        return cmdPolicy(parsed.args, format, config, progressEnabled);
+        return cmdPolicy(parsed.args, format, config, progressEnabled, diagnostics);
       case "ci":
-        return cmdCi(parsed.args, format, config, progressEnabled);
+        return cmdCi(parsed.args, format, config, progressEnabled, diagnostics);
       case "review":
-        return cmdReview(parsed.args, format, config, progressEnabled);
+        return cmdReview(parsed.args, format, config, progressEnabled, diagnostics);
       default:
         return {
           exitCode: ExitCode.Misuse,

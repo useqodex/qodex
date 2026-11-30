@@ -1,5 +1,44 @@
 // Qodex Reporting - Main exports
 
+export type {
+  CancellationToken,
+  RetryOptions,
+  TimeoutOptions,
+} from "@qodex/common/async";
+export {
+  createCancellationToken,
+  withCancellation,
+  withRetry,
+  withTimeout,
+} from "@qodex/common/async";
+export type {
+  DiagnosticsOptions,
+  LogLevel,
+} from "@qodex/common/diagnostics";
+// Common utilities (diagnostics, errors, async, fs)
+export {
+  createDiagnostics,
+  Diagnostics,
+  OperationTracker,
+} from "@qodex/common/diagnostics";
+export type {
+  ErrorCategory,
+  ErrorContext,
+  ErrorSeverity,
+} from "@qodex/common/errors";
+export {
+  isQodexError,
+  QodexError,
+  wrapError,
+} from "@qodex/common/errors";
+export type { PathValidationOptions } from "@qodex/common/fs";
+export {
+  safeMkdir,
+  safeReadFile,
+  safeWriteFile,
+  validatePath,
+  withTempDirectory,
+} from "@qodex/common/fs";
 // Report builders
 export {
   buildCIRegressionReport,
@@ -78,6 +117,5 @@ export {
   ReleaseNoteRenderer,
   renderReleaseNotes,
 } from "./release.js";
-
 // Core types and utilities
 export * from "./types.js";

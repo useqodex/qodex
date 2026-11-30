@@ -16,6 +16,7 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
+    "@qodex/common": "0.1.0",
     "@qodex/domain": "0.1.0",
     "@qodex/registry": "0.1.0"
   },

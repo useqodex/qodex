@@ -15,6 +15,7 @@ export interface CliConfig {
   format?: OutputFormat;
   progress?: boolean;
   offline?: boolean;
+  verbose?: boolean;
 }
 
 export interface ScanConfig {

@@ -1,5 +1,7 @@
 // NPM Registry Client Implementation
 
+import { type RetryOptions, withRetry, withTimeout } from "@qodex/common/async";
+import { type ErrorContext, isQodexError, QodexError } from "@qodex/common/errors";
 import type {
   DistributionTagMap,
   PackageMetadataResponse,
@@ -27,10 +29,12 @@ export class NpmRegistryClient implements RegistryClient {
       return cached;
     }
 
-    try {
+    const fetchOperation = async (
+      signal: AbortSignal,
+    ): Promise<PackageMetadataResponse | undefined> => {
       const response = await fetch(`${this.baseUrl}/${encodeURIComponent(packageName)}`, {
         headers: { Accept: "application/json" },
-        signal: options?.signal || AbortSignal.timeout(10000),
+        signal,
       });
 
       if (!response.ok) {
@@ -45,21 +49,49 @@ export class NpmRegistryClient implements RegistryClient {
         );
       }
 
-      const data = (await response.json()) as PackageMetadataResponse;
-      this.cache.set(packageName, data);
-      return data;
+      return (await response.json()) as PackageMetadataResponse;
+    };
+
+    try {
+      const retryOptions: Partial<RetryOptions> = {
+        maxAttempts: 3,
+        baseDelayMs: 1000,
+        maxDelayMs: 10000,
+        backoffMultiplier: 2,
+        retryableCategories: ["network", "timeout"],
+      };
+
+      const timeoutMs = options?.signal ? undefined : 10000;
+
+      const result = await withRetry(async (signal) => {
+        const operationPromise = fetchOperation(signal);
+        if (timeoutMs) {
+          return withTimeout(operationPromise, {
+            timeoutMs,
+            operationName: `getPackageMetadata:${packageName}`,
+          });
+        }
+        return operationPromise;
+      }, retryOptions);
+
+      if (result.value !== undefined) {
+        this.cache.set(packageName, result.value);
+      }
+      return result.value;
     } catch (error) {
-      if (error instanceof Error && error.name === "TimeoutError") {
-        throw new RegistryError(`Registry request timeout for ${packageName}`, "timeout", true);
+      if (isQodexError(error)) {
+        throw error;
       }
       if (error instanceof RegistryError) {
         throw error;
       }
-      throw new RegistryError(
-        `Registry request failed: ${error instanceof Error ? error.message : String(error)}`,
-        "unknown",
-        false,
-      );
+      const cause = error instanceof Error ? error : new Error(String(error));
+      const context: ErrorContext = {
+        operation: "getPackageMetadata",
+        packageManager: "npm",
+        cause,
+      };
+      throw new QodexError(cause.message, "registry", "transient", "REGISTRY_ERROR", context);
     }
   }
 

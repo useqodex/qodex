@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import { discoverDependencies } from "@qodex/registry";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
@@ -9,6 +10,7 @@ export async function cmdInspect(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
@@ -25,6 +27,10 @@ export async function cmdInspect(
     result = discoverDependencies({ startPath: process.cwd() });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("inspect failed", {
+      operation: "inspect",
+      cause: error instanceof Error ? error : new Error(message),
+    });
     return {
       exitCode: ExitCode.GeneralError,
       output: `inspect failed: ${message}`,

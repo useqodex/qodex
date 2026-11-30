@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type { PolicyDecision, PolicyDecisionValue, RiskFinding, RiskSeverity } from "@qodex/domain";
 import { defaultPolicies, PolicyEvaluator, type RiskPolicy } from "@qodex/risk";
 import type { QodexConfig } from "../config";
@@ -205,9 +206,11 @@ export async function cmdPolicy(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
+  void diagnostics;
   const options = parsePolicyArgs(args);
 
   const outputFormat = options.format ?? format;

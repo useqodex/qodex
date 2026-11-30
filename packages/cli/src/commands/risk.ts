@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type { RepositorySnapshot, RiskSeverity } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
 import type { Severity } from "@qodex/reporting";
@@ -30,6 +31,7 @@ export async function cmdRisk(
   format: OutputFormat | undefined,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
@@ -42,6 +44,10 @@ export async function cmdRisk(
     discoveryResult = discoverDependencies({ startPath });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("risk analysis failed", {
+      operation: "risk",
+      cause: error instanceof Error ? error : new Error(message),
+    });
     return {
       exitCode: ExitCode.GeneralError,
       output: `risk analysis failed: ${message}`,

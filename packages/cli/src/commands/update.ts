@@ -1,3 +1,4 @@
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type {
   DependencyRecord,
   Eligibility,
@@ -248,6 +249,7 @@ export async function cmdUpdate(
   dryRun: boolean,
   config: QodexConfig,
   progressEnabled: boolean,
+  diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   void config;
   void progressEnabled;
@@ -260,6 +262,10 @@ export async function cmdUpdate(
     discovery = discoverDependencies({ startPath: options.startPath });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("update failed", {
+      operation: "update",
+      cause: error instanceof Error ? error : new Error(message),
+    });
     return {
       exitCode: ExitCode.GeneralError,
       output: `update failed: ${message}`,
