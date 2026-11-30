@@ -20,15 +20,15 @@
     "clean": "rm -rf dist coverage"
   },
   "dependencies": {
-    "@qodex/common": "workspace:*",
-    "@qodex/domain": "workspace:*",
-    "@qodex/updates": "workspace:*",
-    "@qodex/risk": "workspace:*",
-    "@qodex/sbom": "workspace:*",
+    "@qodex/common": "file:../common",
+    "@qodex/domain": "file:../domain",
+    "@qodex/updates": "file:../updates",
+    "@qodex/risk": "file:../risk",
+    "@qodex/sbom": "file:../sbom",
     "zod": "^3.22.0"
   },
   "devDependencies": {
-    "@qodex/tsconfig": "workspace:*",
+    "@qodex/tsconfig": "file:../tsconfig",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0"
   }
