@@ -1,0 +1,45 @@
+{
+  "name": "@qodex/common",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Common utilities for Qodex",
+  "main": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./errors": {
+      "types": "./dist/types/errors.d.ts",
+      "import": "./dist/errors.js"
+    },
+    "./async": {
+      "types": "./dist/types/async.d.ts",
+      "import": "./dist/async.js"
+    },
+    "./fs": {
+      "types": "./dist/types/fs.d.ts",
+      "import": "./dist/fs.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/types/diagnostics.d.ts",
+      "import": "./dist/diagnostics.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
