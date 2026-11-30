@@ -32,7 +32,7 @@ inputs:
   dry-run:
     description: "Run in dry-run mode without making changes"
     required: false
-    default: "false"
+    default: "true"
   config-file:
     description: "Path to qodex config file"
     required: false
@@ -53,5 +53,5 @@ outputs:
     value: ${{ steps.qodex.outputs.exit-code }}
 
 runs:
-  using: "node20"
+  using: "node22"
   main: "dist/index.js"

@@ -17,6 +17,7 @@ import type {
 } from "@qodex/intelligence";
 import type { DependencyChange, ReviewContext } from "@qodex/review";
 import type { CiAnalyzeResponse, McpToolResult } from "./types.js";
+import { computeObjectHash } from "@qodex/common/hash";
 
 interface BaseHandlerInput {
   rootPath: string;
@@ -426,7 +427,7 @@ async function handlePlanUpdate(input: BaseHandlerInput): Promise<McpToolResult>
 
   const snapshot: RepositorySnapshot = {
     path: input.rootPath,
-    digest: `sha256:${Date.now().toString(16)}`,
+    digest: computeObjectHash({ path: input.rootPath }),
     capturedAt: new Date().toISOString(),
   };
 
@@ -466,7 +467,7 @@ async function handleExecuteUpdate(input: BaseHandlerInput): Promise<McpToolResu
     engineVersion: "0.1.0",
     repositorySnapshot: {
       path: input.rootPath,
-      digest: `sha256:${Date.now().toString(16)}`,
+      digest: computeObjectHash({ path: input.rootPath }),
       capturedAt: now,
     },
     policyVersion: undefined,
@@ -539,7 +540,7 @@ async function handleRiskScan(input: BaseHandlerInput): Promise<McpToolResult> {
 
   const snapshot: RepositorySnapshot = {
     path: input.rootPath,
-    digest: `sha256:${Date.now().toString(16)}`,
+    digest: computeContentHash({ path: input.rootPath, records: discovery.records }),
     capturedAt: new Date().toISOString(),
   };
 
@@ -731,7 +732,7 @@ async function handleReview(input: BaseHandlerInput): Promise<McpToolResult> {
     diffEntries: [],
     repositorySnapshot: {
       path: input.rootPath,
-      digest: `sha256:${Date.now().toString(16)}`,
+      digest: computeContentHash({ path: input.rootPath, baseCommit, headCommit }),
       capturedAt: new Date().toISOString(),
     },
   };
@@ -752,7 +753,7 @@ async function handlePolicyEvaluate(input: BaseHandlerInput): Promise<McpToolRes
 
   const snapshot: RepositorySnapshot = {
     path: input.rootPath,
-    digest: `sha256:${Date.now().toString(16)}`,
+    digest: computeContentHash({ path: input.rootPath, records: discovery.records }),
     capturedAt: new Date().toISOString(),
   };
 
@@ -924,7 +925,7 @@ async function handleMutationApproval(input: BaseHandlerInput): Promise<McpToolR
     engineVersion: "0.1.0",
     repositorySnapshot: {
       path: input.rootPath,
-      digest: `sha256:${Date.now().toString(16)}`,
+      digest: computeContentHash({ path: input.rootPath, updates: planInput.updates }),
       capturedAt: now,
     },
     policyVersion: undefined,

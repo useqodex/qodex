@@ -13,6 +13,7 @@ export {
 export {
   generateUpdatePlan,
   summarizePlan,
+  validateUpdatePlan,
 } from "./planner";
 export { evaluatePolicy, type PolicyInput } from "./policy";
 export {

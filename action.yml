@@ -1,0 +1,68 @@
+name: "Qodex"
+description: "Independent dependency management ecosystem for GitHub Actions"
+author: "Qodex Contributors"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Operation mode"
+    required: true
+    default: "scan"
+  working-directory:
+    description: "Working directory for the repository"
+    required: false
+    default: "."
+  github-token:
+    description: "GitHub token for API access"
+    required: true
+  fail-on-risk:
+    description: "Fail the workflow on risk findings"
+    required: false
+    default: "true"
+  risk-min-severity:
+    description: "Minimum risk severity to report"
+    required: false
+    default: "moderate"
+  update-strategy:
+    description: "Update strategy for dependency updates"
+    required: false
+    default: "compatible"
+  dry-run:
+    description: "Run in dry-run mode without making changes"
+    required: false
+    default: "true"
+  config-file:
+    description: "Path to qodex config file"
+    required: false
+    default: ""
+
+outputs:
+  scan-result:
+    description: "JSON output of scan command"
+    value: ${{ steps.qodex.outputs.scan-result }}
+  risk-result:
+    description: "JSON output of risk command"
+    value: ${{ steps.qodex.outputs.risk-result }}
+  update-result:
+    description: "JSON output of update command"
+    value: ${{ steps.qodex.outputs.update-result }}
+  exit-code:
+    description: "Exit code from qodex"
+    value: ${{ steps.qodex.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Qodex Action
+      uses: ./packages/action
+      with:
+        mode: ${{ inputs.mode }}
+        working-directory: ${{ inputs.working-directory }}
+        github-token: ${{ inputs.github-token }}
+        fail-on-risk: ${{ inputs.fail-on-risk }}
+        risk-min-severity: ${{ inputs.risk-min-severity }}
+        update-strategy: ${{ inputs.update-strategy }}
+        dry-run: ${{ inputs.dry-run }}
+        config-file: ${{ inputs.config-file }}

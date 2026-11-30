@@ -660,9 +660,7 @@ async function runVerification(
   }
 
   const completedAt = new Date().toISOString();
-  const overallPassed = checks.every(
-    (c) => c.actualOutcome === "passed" || c.actualOutcome === "unavailable",
-  );
+  const overallPassed = checks.every((c) => c.actualOutcome === "passed");
 
   const result: VerificationResult = {
     verificationId,

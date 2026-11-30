@@ -87,6 +87,51 @@ const defaultConfig: QodexConfig = {
 
 export { defaultConfig };
 
+const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
+
+function sanitizeObject(obj: unknown): unknown {
+  if (obj === null || typeof obj !== "object") {
+    return obj;
+  }
+
+  if (Array.isArray(obj)) {
+    return obj.map(sanitizeObject);
+  }
+
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (DANGEROUS_KEYS.includes(key)) {
+      continue;
+    }
+    sanitized[key] = sanitizeObject(value);
+  }
+  return sanitized;
+}
+
+function validateConfigSchema(config: unknown): config is QodexConfig {
+  if (config === null || typeof config !== "object") {
+    return false;
+  }
+
+  const obj = config as Record<string, unknown>;
+  const allowedKeys = [
+    "cli",
+    "scan",
+    "risk",
+    "update",
+    "policy",
+    "registry",
+  ];
+
+  for (const key of Object.keys(obj)) {
+    if (!allowedKeys.includes(key)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 async function findConfigFile(startPath: string): Promise<string | undefined> {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
@@ -117,10 +162,21 @@ export async function loadConfig(startPath: string = process.cwd()): Promise<Qod
   try {
     const fs = await import("node:fs/promises");
     const content = await fs.readFile(configPath, "utf-8");
-    const userConfig = JSON.parse(content) as QodexConfig;
+    const userConfig = JSON.parse(content);
 
-    return mergeConfig(defaultConfig, userConfig);
+    // Sanitize dangerous keys
+    const sanitizedConfig = sanitizeObject(userConfig);
+
+    // Validate schema
+    if (!validateConfigSchema(sanitizedConfig)) {
+      throw new Error("Invalid qodex.config.json schema");
+    }
+
+    return mergeConfig(defaultConfig, sanitizedConfig as QodexConfig);
   } catch (error) {
+    if (error instanceof Error && error.message.includes("schema")) {
+      throw error;
+    }
     throw new Error(`Failed to load config from ${configPath}: ${error}`);
   }
 }

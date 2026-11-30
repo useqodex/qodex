@@ -3,7 +3,8 @@
 import type { DependencyRecord, RiskCategory, RiskSeverity } from "@qodex/domain";
 import type { AdvisoryCache, AdvisoryCacheEntry } from "./advisory";
 import type { RiskAnalysisResult, RiskConfig, RiskFinding, RiskWeights } from "./risk";
-import { defaultRiskConfig } from "./risk";
+import { RiskEngine, defaultRiskConfig } from "./risk";
+import { parseSemVer, compareSemVer } from "@qodex/registry";
 
 /**
  * Risk policy defines how findings are evaluated and filtered.
@@ -138,8 +139,13 @@ export class PolicyEvaluator {
   }
 
   private matchGlob(pattern: string, str: string): boolean {
-    // Simple glob matching - convert to regex
-    const regex = new RegExp(`^${pattern.replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+    // Simple glob matching - convert to regex with proper escaping
+    // Escape special regex characters except * and ?
+    const escaped = pattern
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&") // Escape regex special chars
+      .replace(/\*/g, ".*") // * matches anything
+      .replace(/\?/g, "."); // ? matches single char
+    const regex = new RegExp(`^${escaped}$`);
     return regex.test(str);
   }
 
@@ -347,15 +353,57 @@ export class DeprecatedPackageAnalyzer {
 
   private versionMatches(version: string, pattern: string): boolean {
     if (pattern === "*" || pattern === "all") return true;
+
+    // Handle version ranges using semver comparison
     if (
       pattern.startsWith("<=") ||
       pattern.startsWith(">=") ||
       pattern.startsWith("<") ||
       pattern.startsWith(">")
     ) {
-      // Simple range check - in production use proper semver
-      return true;
+      const parsedVersion = parseSemVer(version);
+      if (!parsedVersion) return false;
+
+      // Parse the pattern to extract operator and target version
+      let operator: string;
+      let targetVersionStr: string;
+
+      if (pattern.startsWith("<=")) {
+        operator = "<=";
+        targetVersionStr = pattern.slice(2);
+      } else if (pattern.startsWith(">=")) {
+        operator = ">=";
+        targetVersionStr = pattern.slice(2);
+      } else if (pattern.startsWith("<")) {
+        operator = "<";
+        targetVersionStr = pattern.slice(1);
+      } else if (pattern.startsWith(">")) {
+        operator = ">";
+        targetVersionStr = pattern.slice(1);
+      } else {
+        return false;
+      }
+
+      const parsedTarget = parseSemVer(targetVersionStr);
+      if (!parsedTarget) return false;
+
+      const cmp = compareSemVer(parsedVersion, parsedTarget);
+
+      switch (operator) {
+        case "<=":
+          return cmp <= 0;
+        case ">=":
+          return cmp >= 0;
+        case "<":
+          return cmp < 0;
+        case ">":
+          return cmp > 0;
+        default:
+          return false;
+      }
     }
+
+    // Exact version match
     return version === pattern;
   }
 }
@@ -486,10 +534,12 @@ export function defaultEnhancedRiskConfig(): EnhancedRiskConfig {
 export class EnhancedRiskEngine {
   private config: EnhancedRiskConfig;
   private policyEvaluator: PolicyEvaluator;
+  private riskEngine: RiskEngine;
 
   constructor(config: EnhancedRiskConfig = defaultEnhancedRiskConfig()) {
     this.config = config;
     this.policyEvaluator = new PolicyEvaluator(config.policies);
+    this.riskEngine = new RiskEngine(config);
   }
 
   /**
@@ -505,14 +555,8 @@ export class EnhancedRiskEngine {
     allFindings: RiskFinding[];
   }> {
     void repositorySnapshotData;
-    // This would call the base risk engine
-    // For now, return a placeholder structure
-    const baseResult: RiskAnalysisResult = {
-      findings: [],
-      scannedPackages: 0,
-      advisoriesFound: 0,
-      errors: [],
-    };
+    // Call the base risk engine to get vulnerability findings
+    const baseResult = await this.riskEngine.analyze(records, repositorySnapshotData as any);
 
     const policyResult = this.policyEvaluator.evaluate(baseResult.findings);
     const allFindings = [...baseResult.findings];

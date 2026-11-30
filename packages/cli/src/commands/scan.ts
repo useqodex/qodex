@@ -1,4 +1,5 @@
 import type { Diagnostics } from "@qodex/common/diagnostics";
+import { validatePath } from "@qodex/common/fs";
 import { discoverDependencies } from "@qodex/registry";
 import { buildScanReport, renderCLI, type ScanReportData } from "@qodex/reporting";
 import type { QodexConfig } from "../config";
@@ -17,8 +18,28 @@ export async function cmdScan(
   void dryRun;
   void config;
   void progressEnabled;
-  const startPath = args[0] ?? process.cwd();
+  const rawStartPath = args[0] ?? process.cwd();
   const startTime = Date.now();
+
+  // Validate and sanitize working directory
+  let startPath: string;
+  try {
+    startPath = validatePath(rawStartPath, {
+      allowAbsolute: true,
+      allowOutsideWorkspace: false,
+      workspaceRoot: process.cwd(),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("scan failed: invalid start path", {
+      operation: "scan",
+      cause: error instanceof Error ? error : new Error(message),
+    });
+    return {
+      exitCode: ExitCode.ValidationError,
+      output: `scan failed: ${message}`,
+    };
+  }
 
   let result: ReturnType<typeof discoverDependencies>;
   try {

@@ -66,7 +66,7 @@ export function createGitHubRelease(
       encoding: "utf-8",
       stdio: "pipe",
       timeout: 120000,
-      env: { ...process.env, GH_TOKEN: token },
+      env: { GH_TOKEN: token },
     });
     return { success: true, output, releaseUrl: `https://github.com/${repo}/releases/tag/${release.tagName}` };
   } catch (e: any) {
@@ -120,7 +120,7 @@ export function uploadReleaseAsset(
       encoding: "utf-8",
       stdio: "pipe",
       timeout: 120000,
-      env: { ...process.env, GH_TOKEN: token },
+      env: { GH_TOKEN: token },
     });
     return { success: true, output };
   } catch (e: any) {
@@ -232,7 +232,7 @@ export function listGitHubReleases(
       encoding: "utf-8",
       stdio: "pipe",
       timeout: 60000,
-      env: { ...process.env, GH_TOKEN: token },
+      env: { GH_TOKEN: token },
     });
     const releases = JSON.parse(output);
     return {

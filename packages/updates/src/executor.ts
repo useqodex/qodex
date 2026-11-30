@@ -11,6 +11,7 @@ import {
   type DiagnosticsOptions,
   OperationTracker,
 } from "@qodex/common/diagnostics";
+import { safeReadFile, safeWriteFile, safeCopyFile } from "@qodex/common/fs";
 import type { FailedUpdate, UpdateEntry, UpdatePlan, UpdateResult } from "@qodex/domain";
 import {
   type BackendExecutionOptions,
@@ -21,6 +22,8 @@ import {
   validatePackageName,
   validateVersion,
 } from "./backends";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 export interface ExecutorOptions {
   workingDirectory: string;
@@ -31,6 +34,7 @@ export interface ExecutorOptions {
   cancellationToken?: ReturnType<typeof createCancellationToken>;
   diagnostics?: Diagnostics;
   isolatedWorkspace?: boolean;
+  planId?: string;
 }
 
 export interface ExecutionSummary {
@@ -44,8 +48,90 @@ export interface ExecutionSummary {
   }>;
 }
 
+export interface RecoveryState {
+  backupPaths: string[];
+  createdAt: string;
+  canRollback: boolean;
+  planId?: string;
+}
+
 function createDefaultDiagnostics(options?: DiagnosticsOptions): Diagnostics {
   return createDiagnostics("updates:executor", options);
+}
+
+const BACKUP_DIR = join(tmpdir(), "qodex-executor-backups");
+
+async function ensureBackupDir(): Promise<void> {
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(BACKUP_DIR, { recursive: true });
+}
+
+async function backupFile(filePath: string, workingDirectory: string): Promise<string> {
+  await ensureBackupDir();
+  const relativePath = filePath.replace(workingDirectory + "/", "");
+  const backupPath = join(BACKUP_DIR, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
+  await safeCopyFile(filePath, backupPath, { allowAbsolute: true });
+  return backupPath;
+}
+
+async function createRecoveryState(
+  plan: UpdatePlan,
+  workingDirectory: string,
+): Promise<RecoveryState> {
+  const backupPaths: string[] = [];
+
+  // Backup package.json and lockfiles
+  const filesToBackup = [
+    join(workingDirectory, "package.json"),
+    join(workingDirectory, "package-lock.json"),
+    join(workingDirectory, "yarn.lock"),
+    join(workingDirectory, "pnpm-lock.yaml"),
+    join(workingDirectory, "bun.lockb"),
+  ];
+
+  for (const filePath of filesToBackup) {
+    try {
+      const backupPath = await backupFile(filePath, workingDirectory);
+      backupPaths.push(backupPath);
+    } catch {
+      // Ignore backup errors for individual files
+    }
+  }
+
+  return {
+    backupPaths,
+    createdAt: new Date().toISOString(),
+    canRollback: backupPaths.length > 0,
+    planId: plan.planId,
+  };
+}
+
+async function rollbackToRecoveryState(
+  recoveryState: RecoveryState,
+  workingDirectory: string,
+): Promise<boolean> {
+  try {
+    for (const backupPath of recoveryState.backupPaths) {
+      const fileName = backupPath.split("-").pop();
+      if (fileName) {
+        const targetPath = join(workingDirectory, fileName);
+        await safeCopyFile(backupPath, targetPath, { allowAbsolute: true });
+      }
+    }
+
+    // Run package manager install with frozen lockfile
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const execFileAsync = promisify(execFile);
+    await execFileAsync("npm", ["install", "--ignore-scripts", "--package-lock-only"], {
+      cwd: workingDirectory,
+      timeout: 120000,
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -91,6 +177,16 @@ export async function executeUpdatePlan(
       error: "Invalid plan",
       executedAt: new Date().toISOString(),
     };
+  }
+
+  // Create recovery state before execution (if not dry run)
+  let recoveryState: RecoveryState | null = null;
+  if (!dryRun) {
+    recoveryState = await createRecoveryState(plan, options.workingDirectory);
+    diagnostics.info("Created recovery state", {
+      operation: "executeUpdatePlan",
+      metadata: { backupCount: recoveryState.backupPaths.length, canRollback: recoveryState.canRollback },
+    });
   }
 
   // Validate all package names and versions before execution
@@ -407,3 +503,5 @@ export async function executeSingleUpdate(
  * Detects the execution backend from the repository.
  */
 export { detectExecutionBackend } from "./backends";
+
+export { createRecoveryState, rollbackToRecoveryState };

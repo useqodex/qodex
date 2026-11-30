@@ -8,6 +8,7 @@ import type {
   DependencyUpdatePRData,
   DependencyUpdateRow,
   DependencyWarning,
+  Evidence,
   ExecutionMetadata,
   Finding,
   FindingCategory,
@@ -792,6 +793,122 @@ export interface PolicyReportData {
   execution: ExecutionMetadata;
 }
 
+export interface DiffReportData {
+  base: { path: string; dependencyCount: number };
+  head: { path: string; dependencyCount: number };
+  added: Array<{ name: string; version: string; type: string }>;
+  removed: Array<{ name: string; version: string; type: string }>;
+  changed: Array<{ name: string; from: string; to: string; type: string }>;
+  unchanged: number;
+  summary: {
+    totalAdded: number;
+    totalRemoved: number;
+    totalChanged: number;
+    totalUnchanged: number;
+  };
+  executionMeta: ExecutionMetadata;
+}
+
+export function buildDiffReport(data: DiffReportData): Report {
+  const { base, head, added, removed, changed, summary, executionMeta } = data;
+
+  const reportSummary: Metric[] = [
+    { label: "Base", value: `${base.path} (${base.dependencyCount} deps)` },
+    { label: "Head", value: `${head.path} (${head.dependencyCount} deps)` },
+    { label: "Added", value: summary.totalAdded },
+    { label: "Removed", value: summary.totalRemoved },
+    { label: "Changed", value: summary.totalChanged },
+    { label: "Unchanged", value: summary.totalUnchanged },
+  ];
+
+  const sections: Section[] = [];
+
+  if (added.length > 0) {
+    const addedRows = added.map((a) => `| ${a.name} | ${a.version} | ${a.type} |`).join("\n");
+    sections.push({
+      heading: "Added Dependencies",
+      level: 3,
+      content: `| Package | Version | Type |\n|---|---|---|\n${addedRows}`,
+    });
+  }
+
+  if (removed.length > 0) {
+    const removedRows = removed.map((r) => `| ${r.name} | ${r.version} | ${r.type} |`).join("\n");
+    sections.push({
+      heading: "Removed Dependencies",
+      level: 3,
+      content: `| Package | Version | Type |\n|---|---|---|\n${removedRows}`,
+    });
+  }
+
+  if (changed.length > 0) {
+    const changedRows = changed
+      .map((c) => `| ${c.name} | ${c.from} | ${c.to} | ${c.type} |`)
+      .join("\n");
+    sections.push({
+      heading: "Changed Dependencies",
+      level: 3,
+      content: `| Package | From | To | Type |\n|---|---|---|---|\n${changedRows}`,
+    });
+  }
+
+  const hasChanges = added.length > 0 || removed.length > 0 || changed.length > 0;
+  const status: Status = hasChanges ? "failed" : "passed";
+
+  const reportFindings: Finding[] = [
+    ...added.map((a) => ({
+      id: `diff-added-${a.name}`,
+      category: "update" as FindingCategory,
+      severity: "info" as Severity,
+      title: `Added: ${a.name}@${a.version}`,
+      description: `New ${a.type} dependency added`,
+      package: a.name,
+      recommendation: "Review new dependency",
+      problem: `New dependency ${a.name}@${a.version} added`,
+      whyItMatters: `Dependency was not present in base`,
+      suggestedFix: "Review and approve new dependency",
+    })),
+    ...removed.map((r) => ({
+      id: `diff-removed-${r.name}`,
+      category: "update" as FindingCategory,
+      severity: "moderate" as Severity,
+      title: `Removed: ${r.name}@${r.version}`,
+      description: `${r.type} dependency removed`,
+      package: r.name,
+      recommendation: "Verify removal is intentional",
+      problem: `Dependency ${r.name}@${r.version} removed`,
+      whyItMatters: `Dependency was present in base but not in head`,
+      suggestedFix: "Confirm removal was intentional",
+    })),
+    ...changed.map((c) => ({
+      id: `diff-changed-${c.name}`,
+      category: "update" as FindingCategory,
+      severity: (c.from.split(".")[0] !== c.to.split(".")[0] ? "high" : "moderate") as Severity,
+      title: `Changed: ${c.name} ${c.from} → ${c.to}`,
+      description: `${c.type} dependency version changed`,
+      package: c.name,
+      recommendation:
+        c.from.split(".")[0] !== c.to.split(".")[0] ? "Review breaking changes" : "Review changes",
+      problem: `Dependency ${c.name} version changed from ${c.from} to ${c.to}`,
+      whyItMatters: `${c.type} dependency updated${c.from.split(".")[0] !== c.to.split(".")[0] ? " (major version change)" : ""}`,
+      suggestedFix:
+        c.from.split(".")[0] !== c.to.split(".")[0]
+          ? "Review breaking changes before merging"
+          : "Verify compatibility",
+    })),
+  ];
+
+  return {
+    title: "Qodex / Dependency Diff",
+    subtitle: `Comparing ${base.path} → ${head.path}`,
+    status,
+    summary: reportSummary,
+    sections,
+    findings: reportFindings,
+    execution: executionMeta,
+  };
+}
+
 export function buildPolicyReport(data: PolicyReportData): Report {
   const {
     decision,
@@ -849,7 +966,7 @@ export function buildPolicyReport(data: PolicyReportData): Report {
 
   const findings: Finding[] = violatedRules.map((vr) => ({
     id: `policy-${vr.rule}`,
-    category: "policy",
+    category: "policy" as FindingCategory,
     severity: vr.severity as Severity,
     title: vr.message,
     description: `Policy rule: ${vr.rule}`,
@@ -868,5 +985,295 @@ export function buildPolicyReport(data: PolicyReportData): Report {
     sections,
     findings,
     execution,
+  };
+}
+
+export interface ExplainReportData {
+  finding: {
+    id: string;
+    title: string;
+    description: string;
+    package: string;
+    severity: string;
+    category: string;
+    recommendation: string;
+    ruleId: string;
+    sources: string[];
+    evidence: Array<{ type: string; description: string }>;
+    problem: string;
+    whyItMatters: string;
+    suggestedFix: string;
+    metadata?: Record<string, unknown>;
+  };
+  verbose: boolean;
+  executionMeta: ExecutionMetadata;
+}
+
+function mapExplainSeverity(severity: string): Severity {
+  switch (severity) {
+    case "critical":
+      return "critical";
+    case "high":
+      return "high";
+    case "moderate":
+      return "moderate";
+    case "low":
+      return "low";
+    case "info":
+      return "info";
+    default:
+      return "info";
+  }
+}
+
+function mapExplainCategory(category: string): FindingCategory {
+  switch (category) {
+    case "vulnerability":
+      return "vulnerability";
+    case "policy":
+      return "policy";
+    case "update":
+      return "update";
+    case "regression":
+      return "regression";
+    case "compatibility":
+      return "compatibility";
+    default:
+      return "configuration";
+  }
+}
+
+export function buildExplainReport(data: ExplainReportData): Report {
+  const { finding, verbose, executionMeta } = data;
+
+  const summary: Metric[] = [
+    { label: "Finding ID", value: finding.id },
+    { label: "Package", value: finding.package },
+    { label: "Severity", value: finding.severity },
+    { label: "Category", value: finding.category },
+  ];
+
+  const sections: Section[] = [];
+
+  sections.push({
+    heading: "Description",
+    level: 3,
+    content: finding.description,
+  });
+
+  if (finding.problem) {
+    sections.push({
+      heading: "Problem",
+      level: 3,
+      content: finding.problem,
+    });
+  }
+
+  if (finding.whyItMatters) {
+    sections.push({
+      heading: "Why It Matters",
+      level: 3,
+      content: finding.whyItMatters,
+    });
+  }
+
+  if (finding.suggestedFix) {
+    sections.push({
+      heading: "Suggested Fix",
+      level: 3,
+      content: finding.suggestedFix,
+    });
+  }
+
+  if (finding.sources.length > 0) {
+    sections.push({
+      heading: "Sources",
+      level: 3,
+      content: finding.sources.map((s) => `- ${s}`).join("\n"),
+    });
+  }
+
+  if (finding.evidence.length > 0) {
+    const evidenceContent = finding.evidence
+      .map((e) => `- **${e.type}**: ${e.description}`)
+      .join("\n");
+    sections.push({
+      heading: "Evidence",
+      level: 3,
+      content: evidenceContent,
+    });
+  }
+
+  if (verbose && finding.metadata) {
+    sections.push({
+      heading: "Metadata",
+      level: 3,
+      content: Object.entries(finding.metadata)
+        .map(([k, v]) => `- **${k}**: ${String(v)}`)
+        .join("\n"),
+    });
+  }
+
+  const reportFindings: Finding[] = [
+    {
+      id: finding.id,
+      category: mapExplainCategory(finding.category),
+      severity: mapExplainSeverity(finding.severity),
+      title: finding.title,
+      description: finding.description,
+      package: finding.package,
+      recommendation: finding.recommendation,
+      evidence: finding.evidence.map((e) => ({
+        type: e.type as Evidence["type"],
+        description: e.description,
+      })),
+      ruleId: finding.ruleId,
+      problem: finding.problem,
+      whyItMatters: finding.whyItMatters,
+      suggestedFix: finding.suggestedFix,
+    },
+  ];
+
+  return {
+    title: "Qodex / Explain Finding",
+    subtitle: finding.title,
+    status: "passed",
+    summary,
+    sections,
+    findings: reportFindings,
+    execution: executionMeta,
+  };
+}
+
+export interface CICompareReportData {
+  baseRun: {
+    id: number;
+    name: string;
+    conclusion: string;
+    headSha: string;
+  };
+  headRun: {
+    id: number;
+    name: string;
+    conclusion: string;
+    headSha: string;
+  };
+  comparison: {
+    statusChange: "improved" | "regressed" | "unchanged";
+    newFailures: string[];
+    fixedFailures: string[];
+  };
+  dependencyChanges: Array<{
+    package: string;
+    from: string;
+    to: string;
+    type: string;
+  }>;
+  testCorrelations: Array<{
+    test: string;
+    package: string;
+    confidence: number;
+  }>;
+  executionMeta: ExecutionMetadata;
+}
+
+export function buildCICompareReport(data: CICompareReportData): Report {
+  const { baseRun, headRun, comparison, dependencyChanges, testCorrelations, executionMeta } = data;
+
+  const summary: Metric[] = [
+    { label: "Base run", value: `${baseRun.name} #${baseRun.id} (${baseRun.conclusion})` },
+    { label: "Head run", value: `${headRun.name} #${headRun.id} (${headRun.conclusion})` },
+    { label: "Status change", value: comparison.statusChange },
+    { label: "New failures", value: comparison.newFailures.length },
+    { label: "Fixed failures", value: comparison.fixedFailures.length },
+    { label: "Dependency changes", value: dependencyChanges.length },
+    { label: "Test correlations", value: testCorrelations.length },
+  ];
+
+  const sections: Section[] = [];
+
+  if (comparison.newFailures.length > 0) {
+    sections.push({
+      heading: "New Failures",
+      level: 3,
+      content: comparison.newFailures.map((f) => `- ${f}`).join("\n"),
+    });
+  }
+
+  if (comparison.fixedFailures.length > 0) {
+    sections.push({
+      heading: "Fixed Failures",
+      level: 3,
+      content: comparison.fixedFailures.map((f) => `- ${f}`).join("\n"),
+    });
+  }
+
+  if (dependencyChanges.length > 0) {
+    const depRows = dependencyChanges
+      .map((d) => `| ${d.package} | ${d.from} | ${d.to} | ${d.type} |`)
+      .join("\n");
+    sections.push({
+      heading: "Dependency Changes",
+      level: 3,
+      content: `| Package | From | To | Type |\n|---|---|---|---|\n${depRows}`,
+    });
+  }
+
+  if (testCorrelations.length > 0) {
+    const corrRows = testCorrelations
+      .map((c) => `| ${c.test} | ${c.package} | ${(c.confidence * 100).toFixed(0)}% |`)
+      .join("\n");
+    sections.push({
+      heading: "Test Correlations",
+      level: 3,
+      content: `| Test | Package | Confidence |\n|---|---|---:|\n${corrRows}`,
+    });
+  }
+
+  const statusMap: Record<string, Status> = {
+    improved: "passed",
+    regressed: "failed",
+    unchanged: "passed",
+  };
+
+  const reportFindings: Finding[] = [
+    ...comparison.newFailures.map((f) => ({
+      id: `ci-new-${f}`,
+      category: "regression" as FindingCategory,
+      severity: "high" as Severity,
+      title: `New failure: ${f}`,
+      description: `Test/check "${f}" failed in head run but passed in base run`,
+      package: "ci",
+      recommendation: "Investigate recent dependency changes",
+      evidence: [
+        { type: "log" as const, description: `Failure in ${headRun.name} #${headRun.id}` },
+      ],
+      problem: `Regression detected: ${f}`,
+      whyItMatters: "This test was passing in base run but now fails",
+      suggestedFix: "Run qodex ci compare to analyze correlations",
+    })),
+    ...comparison.fixedFailures.map((f) => ({
+      id: `ci-fixed-${f}`,
+      category: "regression" as FindingCategory,
+      severity: "info" as Severity,
+      title: `Fixed failure: ${f}`,
+      description: `Test/check "${f}" now passes after failing in base run`,
+      package: "ci",
+      recommendation: "Verify fix is stable",
+      evidence: [{ type: "log" as const, description: `Fixed in ${headRun.name} #${headRun.id}` }],
+      problem: `Previously failing test now passes: ${f}`,
+      whyItMatters: "This test was failing in base run but now passes",
+      suggestedFix: "Monitor for flakiness",
+    })),
+  ];
+
+  return {
+    title: "Qodex / CI Comparison",
+    subtitle: `Comparing ${baseRun.name} #${baseRun.id} → ${headRun.name} #${headRun.id}`,
+    status: statusMap[comparison.statusChange] || "passed",
+    summary,
+    sections,
+    findings: reportFindings,
+    execution: executionMeta,
   };
 }

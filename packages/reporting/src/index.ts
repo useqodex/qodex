@@ -41,13 +41,19 @@ export {
 } from "@qodex/common/fs";
 // Report builders
 export {
+  buildCICompareReport,
   buildCIRegressionReport,
+  buildDiffReport,
+  buildExplainReport,
   buildPolicyReport,
   buildReviewReport,
   buildRiskReport,
   buildScanReport,
   buildUpdateReport,
+  type CICompareReportData,
   type CIRegressionReportData,
+  type DiffReportData,
+  type ExplainReportData,
   type PolicyReportData,
   type ReviewReportData,
   type RiskReportData,

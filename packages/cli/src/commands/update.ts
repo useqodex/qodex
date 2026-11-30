@@ -1,4 +1,6 @@
 import type { Diagnostics } from "@qodex/common/diagnostics";
+import { validatePath } from "@qodex/common/fs";
+import { computeObjectHash } from "@qodex/common/hash";
 import type {
   DependencyRecord,
   Eligibility,
@@ -18,6 +20,7 @@ import {
   type StrategyConfig,
   summarizePlan,
   type UpdateStrategy,
+  validateUpdatePlan,
 } from "@qodex/updates";
 import type { QodexConfig } from "../config";
 import { ExitCode } from "../exit-codes";
@@ -166,9 +169,17 @@ function determineReleaseChannel(strategy: UpdateStrategy, updateType: UpdateTyp
 function createRepositorySnapshot(
   repository: ReturnType<typeof discoverDependencies>["repository"],
 ): RepositorySnapshot {
+  const snapshotContent = {
+    path: repository.path,
+    packageJsonPath: repository.packageJsonPath,
+    packageLockPath: repository.packageLockPath,
+    pnpmLockPath: repository.pnpmLockPath,
+    yarnLockPath: repository.yarnLockPath,
+    detectedEcosystem: repository.detectedEcosystem,
+  };
   return {
     path: repository.path,
-    digest: `sha256:${Date.now().toString(16)}`,
+    digest: computeObjectHash(snapshotContent),
     capturedAt: new Date().toISOString(),
   };
 }
@@ -181,6 +192,7 @@ async function fetchUpdateCandidates(
 ): Promise<UpdateCandidate[]> {
   const candidates: UpdateCandidate[] = [];
   const now = new Date().toISOString();
+  const errors: Array<{ package: string; error: string }> = [];
 
   for (const record of records) {
     if (!record.resolvedVersion) {
@@ -237,8 +249,16 @@ async function fetchUpdateCandidates(
         eligibility: "eligible" as Eligibility,
         exclusionReasons: [],
       });
-    } catch {}
+    } catch (error) {
+      errors.push({
+        package: record.identity.name,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
+
+  // Attach errors to the candidates array for reporting
+  (candidates as any)._errors = errors;
 
   return candidates;
 }
@@ -257,9 +277,29 @@ export async function cmdUpdate(
   const outputFormat = options.format ?? format;
   const startTime = Date.now();
 
+  // Validate and sanitize working directory
+  let validatedStartPath: string;
+  try {
+    validatedStartPath = validatePath(options.startPath, {
+      allowAbsolute: true,
+      allowOutsideWorkspace: false,
+      workspaceRoot: process.cwd(),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    diagnostics.error("update failed: invalid start path", {
+      operation: "update",
+      cause: error instanceof Error ? error : new Error(message),
+    });
+    return {
+      exitCode: ExitCode.ValidationError,
+      output: `update failed: ${message}`,
+    };
+  }
+
   let discovery: ReturnType<typeof discoverDependencies>;
   try {
-    discovery = discoverDependencies({ startPath: options.startPath });
+    discovery = discoverDependencies({ startPath: validatedStartPath });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     diagnostics.error("update failed", {
@@ -296,9 +336,52 @@ export async function cmdUpdate(
     options,
   );
 
+  // Report any per-package errors from fetchUpdateCandidates
+  const fetchErrors = (candidates as any)._errors ?? [];
+  if (fetchErrors.length > 0) {
+    discovery.errors.push(...fetchErrors.map((e: any) => `Failed to check updates for ${e.package}: ${e.error}`));
+  }
+
   const filteredCandidates = filterCandidates(candidates, strategyConfig);
 
   const plan = generateUpdatePlan(filteredCandidates, snapshot, "0.1.0", undefined);
+
+  // Validate the update plan before execution
+  const validation = validateUpdatePlan(plan);
+  if (!validation.valid) {
+    const errorMsg = `Update plan validation failed: ${validation.errors.join("; ")}`;
+    const reportData: UpdateReportData = {
+      strategy: strategyConfig.strategy,
+      dryRun,
+      planId: plan.planId,
+      generatedAt: plan.generatedAt,
+      summary: summarizePlan(plan),
+      updates: plan.updates,
+      groups: plan.groups,
+      conflicts: plan.conflicts,
+      exclusions: plan.exclusions,
+      warnings: plan.warnings,
+      validationRequirements: plan.validationRequirements,
+      errors: [...discovery.errors, errorMsg],
+      executionMeta: {
+        version: "0.1.0",
+        commitSha: "local",
+        branch: "local",
+        startTime: new Date(startTime).toISOString(),
+        durationMs: Date.now() - startTime,
+        mode: "update",
+      },
+    };
+    const report = buildUpdateReport(reportData);
+    const output =
+      outputFormat === "json"
+        ? formatJson(reportData)
+        : renderCLI(report, { useColor: true, verbose: true });
+    return {
+      exitCode: ExitCode.ValidationError,
+      output,
+    };
+  }
 
   let executionResult:
     | {
@@ -321,7 +404,7 @@ export async function cmdUpdate(
 
   if (!dryRun && plan.updates.length > 0) {
     const executorOptions = {
-      workingDirectory: options.startPath,
+      workingDirectory: validatedStartPath,
       dryRun: false,
       frozenLockfile: false,
     };

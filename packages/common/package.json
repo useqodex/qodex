@@ -26,6 +26,10 @@
     "./diagnostics": {
       "types": "./dist/types/diagnostics.d.ts",
       "import": "./dist/diagnostics.js"
+    },
+    "./hash": {
+      "types": "./dist/types/hash.d.ts",
+      "import": "./dist/hash.js"
     }
   },
   "scripts": {

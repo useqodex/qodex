@@ -6,7 +6,8 @@
     "rootDir": "src",
     "declarationDir": "dist/types",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
-    "noEmit": false
+    "noEmit": false,
+    "composite": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]

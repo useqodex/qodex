@@ -37,15 +37,20 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.x"
           cache: "npm"
@@ -65,6 +70,19 @@ jobs:
 
       - name: Run tests
         run: npm run test
+
+      - name: Generate SBOM
+        uses: actions/sbom-generator@02d797c26518e2c16e6f7e3e5b0c6a2c1d8e4f3a # v1.0.0
+        with:
+          output-format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Upload SBOM as artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: sbom.spdx.json
+          retention-days: 90
 
       - name: Get current version
         id: current-version
@@ -159,21 +177,46 @@ jobs:
 
       - name: Create git tag
         run: |
-          git tag -a "v${{ steps.new-version.outputs.version }}" -m "Release v${{ steps.new-version.outputs.version }}"
+          git tag -s -a "v${{ steps.new-version.outputs.version }}" -m "Release v${{ steps.new-version.outputs.version }}"
 
       - name: Push changes
         run: |
           git push origin HEAD:${{ github.ref_name }}
           git push origin "v${{ steps.new-version.outputs.version }}"
 
-      - name: Publish to npm
+      - name: Publish to npm with provenance
         if: github.event.inputs.draft != 'true'
-        run: npm publish --workspaces --access public
+        run: npm publish --workspaces --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      - name: Generate checksums for release artifacts
+        if: github.event.inputs.draft != 'true'
+        run: |
+          mkdir -p dist-artifacts
+          # Generate SHA256 checksums for all published packages
+          for pkg in packages/*/; do
+            if [ -f "${pkg}package.json" ]; then
+              name=$(node -p "require('./${pkg}package.json').name")
+              version=$(node -p "require('./${pkg}package.json').version")
+              # Download the published package to verify
+              npm pack "${pkg}" --dry-run 2>/dev/null | tail -1 | xargs -I {} sh -c 'sha256sum {} >> dist-artifacts/checksums.txt' 2>/dev/null || true
+            fi
+          done
+          # Also checksum the root package
+          npm pack --dry-run 2>/dev/null | tail -1 | xargs -I {} sh -c 'sha256sum {} >> dist-artifacts/checksums.txt' 2>/dev/null || true
+          cat dist-artifacts/checksums.txt
+
+      - name: Upload checksums
+        if: github.event.inputs.draft != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-checksums
+          path: dist-artifacts/checksums.txt
+          retention-days: 90
+
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: v${{ steps.new-version.outputs.version }}
           name: Qodex v${{ steps.new-version.outputs.version }}

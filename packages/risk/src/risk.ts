@@ -11,6 +11,7 @@ import type {
 } from "@qodex/domain";
 import type { Advisory, AdvisoryProvider, AffectedRange } from "./advisory";
 import { OsvProvider } from "./osv";
+import { compareSemVer, parseSemVer } from "@qodex/registry";
 
 export type { RiskFinding } from "@qodex/domain";
 
@@ -205,7 +206,74 @@ export class RiskEngine {
       .map((r) => r.resolvedVersion)
       .filter((v): v is string => v !== undefined);
     if (versions.length === 0) return undefined;
-    return versions.sort().pop();
+
+    // Parse all versions and filter valid semver
+    const parsedVersions: Array<{ major: number; minor: number; patch: number; prerelease: string[]; build: string[]; raw: string }> = [];
+    for (const v of versions) {
+      const parsed = parseSemVer(v);
+      if (parsed) parsedVersions.push(parsed);
+    }
+
+    if (parsedVersions.length === 0) return versions.sort().pop();
+
+    // Sort by semver and return the highest
+    let maxVersion = parsedVersions[0]!;
+    for (let i = 1; i < parsedVersions.length; i++) {
+      const current = parsedVersions[i]!;
+      if (compareSemVer(current, maxVersion) > 0) {
+        maxVersion = current;
+      }
+    }
+    return maxVersion.raw;
+  }
+
+  private compareVersions(a: string, b: string): number {
+    const parsedA = parseSemVer(a);
+    const parsedB = parseSemVer(b);
+
+    // If either version is not valid semver, fall back to string comparison
+    if (!parsedA || !parsedB) {
+      return a.localeCompare(b);
+    }
+
+    return compareSemVer(parsedA, parsedB);
+  }
+
+  private isVersionAffected(version: string, ranges: AffectedRange[]): boolean {
+    for (const range of ranges) {
+      if (range.type === "ecosystem" && range.affectedVersions) {
+        if (range.affectedVersions.includes(version)) {
+          return true;
+        }
+      }
+      // For semver ranges, use the registry's version range resolution
+      if (range.type === "semver" || range.type === "ecosystem") {
+        // Simple check - in practice would use proper range parsing
+        // For now, assume affected if no fixed version is available
+        const hasFixed = range.fixedVersions && range.fixedVersions.length > 0;
+        if (!hasFixed) return true;
+        if (range.fixedVersions && range.fixedVersions.length > 0) {
+          const maxFixed = range.fixedVersions.sort().pop();
+          if (maxFixed && this.compareVersions(version, maxFixed) < 0) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private findFixedVersion(version: string, ranges: AffectedRange[]): string | undefined {
+    for (const range of ranges) {
+      if (range.fixedVersions && range.fixedVersions.length > 0) {
+        // Find the lowest fixed version that's greater than current
+        const candidates = range.fixedVersions.filter((v) => this.compareVersions(v, version) > 0);
+        if (candidates.length > 0) {
+          return candidates.sort((a, b) => this.compareVersions(a, b))[0];
+        }
+      }
+    }
+    return undefined;
   }
 
   private createFinding(
@@ -249,55 +317,6 @@ export class RiskEngine {
       recommendation,
       ruleId: `vuln-${advisory.id}`,
     };
-  }
-
-  private isVersionAffected(version: string, ranges: AffectedRange[]): boolean {
-    for (const range of ranges) {
-      if (range.type === "ecosystem" && range.affectedVersions) {
-        if (range.affectedVersions.includes(version)) {
-          return true;
-        }
-      }
-      // For semver ranges, use the registry's version range resolution
-      if (range.type === "semver" || range.type === "ecosystem") {
-        // Simple check - in practice would use proper range parsing
-        // For now, assume affected if no fixed version is available
-        const hasFixed = range.fixedVersions && range.fixedVersions.length > 0;
-        if (!hasFixed) return true;
-        if (range.fixedVersions && range.fixedVersions.length > 0) {
-          const maxFixed = range.fixedVersions.sort().pop();
-          if (maxFixed && this.compareVersions(version, maxFixed) < 0) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
-  private findFixedVersion(version: string, ranges: AffectedRange[]): string | undefined {
-    for (const range of ranges) {
-      if (range.fixedVersions && range.fixedVersions.length > 0) {
-        // Find the lowest fixed version that's greater than current
-        const candidates = range.fixedVersions.filter((v) => this.compareVersions(v, version) > 0);
-        if (candidates.length > 0) {
-          return candidates.sort((a, b) => this.compareVersions(a, b))[0];
-        }
-      }
-    }
-    return undefined;
-  }
-
-  private compareVersions(a: string, b: string): number {
-    // Simple semver comparison - in production use proper semver library
-    const pa = a.split(".").map(Number);
-    const pb = b.split(".").map(Number);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const na = pa[i] ?? 0;
-      const nb = pb[i] ?? 0;
-      if (na !== nb) return na - nb;
-    }
-    return 0;
   }
 
   private determineSeverity(advisory: Advisory): RiskSeverity {

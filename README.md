@@ -21,13 +21,13 @@ Qodex enables developers to discover, update, analyze, test, review, and maintai
 Qodex is not yet published to the npm registry. For now, install from GitHub:
 
 ```bash
-npm install --save-dev github:qodex-org/qodex#main
+npm install --save-dev github:useqodex/qodex#main
 ```
 
 Or clone and build locally:
 
 ```bash
-git clone https://github.com/qodex-org/qodex.git
+git clone https://github.com/useqodex/qodex.git
 cd qodex
 npm install
 npm run build

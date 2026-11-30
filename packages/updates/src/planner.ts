@@ -181,3 +181,59 @@ export function summarizePlan(plan: UpdatePlan): {
     exclusions: plan.exclusions.length,
   };
 }
+
+/**
+ * Validates an UpdatePlan before execution.
+ * Returns validation errors if any.
+ */
+export function validateUpdatePlan(plan: UpdatePlan): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (!plan || !plan.planId) {
+    errors.push("Plan ID is required");
+  }
+
+  if (!plan.updates || !Array.isArray(plan.updates)) {
+    errors.push("Plan must have an updates array");
+    return { valid: false, errors };
+  }
+
+  if (plan.updates.length === 0) {
+    errors.push("Plan has no updates to execute");
+  }
+
+  const seenPackages = new Set<string>();
+  for (const entry of plan.updates) {
+    if (!entry.packageIdentity?.name) {
+      errors.push("Update entry missing package identity name");
+      continue;
+    }
+
+    if (seenPackages.has(entry.packageIdentity.name)) {
+      errors.push(`Duplicate package in plan: ${entry.packageIdentity.name}`);
+    }
+    seenPackages.add(entry.packageIdentity.name);
+
+    if (!entry.fromVersion) {
+      errors.push(`${entry.packageIdentity.name}: fromVersion is required`);
+    }
+
+    if (!entry.toVersion) {
+      errors.push(`${entry.packageIdentity.name}: toVersion is required`);
+    }
+
+    if (entry.fromVersion === entry.toVersion) {
+      errors.push(`${entry.packageIdentity.name}: fromVersion and toVersion are identical`);
+    }
+
+    if (!entry.executionBackend) {
+      errors.push(`${entry.packageIdentity.name}: executionBackend is required`);
+    }
+  }
+
+  if (plan.conflicts.length > 0) {
+    errors.push(`Plan has ${plan.conflicts.length} unresolved conflicts`);
+  }
+
+  return { valid: errors.length === 0, errors };
+}

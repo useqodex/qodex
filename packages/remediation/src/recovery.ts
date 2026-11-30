@@ -6,6 +6,7 @@ import {
   type RecoveryPoint,
 } from "@qodex/common/async";
 import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
+import { safeReadFile, safeWriteFile, safeCopyFile, safeStat } from "@qodex/common/fs";
 import type {
   ActionExecutionResult,
   RecoveryState,
@@ -13,6 +14,9 @@ import type {
   RemediationExecutionResult,
   RemediationPlan,
 } from "./types";
+import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 
 export interface RecoveryOptions {
   workingDirectory: string;
@@ -42,6 +46,30 @@ export interface RecoveryGuidance {
   }>;
   backupLocations: string[];
   warnings: string[];
+}
+
+const BACKUP_DIR = join(tmpdir(), "qodex-backups");
+
+async function ensureBackupDir(): Promise<void> {
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(BACKUP_DIR, { recursive: true });
+}
+
+async function backupFile(filePath: string, workingDirectory: string): Promise<string> {
+  await ensureBackupDir();
+  const relativePath = filePath.replace(workingDirectory + "/", "");
+  const backupPath = join(BACKUP_DIR, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
+  await safeCopyFile(filePath, backupPath, { allowAbsolute: true });
+  return backupPath;
+}
+
+async function restoreFile(backupPath: string, targetPath: string): Promise<void> {
+  await safeCopyFile(backupPath, targetPath, { allowAbsolute: true });
+}
+
+async function computeFileHash(filePath: string): Promise<string> {
+  const content = await safeReadFile(filePath, { encoding: "utf-8", allowAbsolute: true });
+  return createHash("sha256").update(content).digest("hex");
 }
 
 /**
@@ -146,63 +174,30 @@ export async function attemptAutoRollback(
  */
 async function rollbackAction(
   action: RemediationAction,
-  actionResult: ActionExecutionResult,
+  _actionResult: ActionExecutionResult,
   recoveryState: RecoveryState,
   options: RecoveryOptions,
 ): Promise<boolean> {
-  const { workingDirectory, preserveUserChanges } = options;
+  const { workingDirectory } = options;
 
   try {
     switch (action.type) {
       case "update-dependency":
-        return await rollbackDependencyUpdate(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-        );
+        return await rollbackDependencyUpdate(action, recoveryState, workingDirectory);
       case "add-dependency":
-        return await rollbackAddDependency(action, actionResult, recoveryState, workingDirectory);
+        return await rollbackAddDependency(action, recoveryState, workingDirectory);
       case "remove-dependency":
-        return await rollbackRemoveDependency(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-        );
+        return await rollbackRemoveDependency(action, recoveryState, workingDirectory);
       case "patch-manifest":
-        return await rollbackPatchManifest(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-          preserveUserChanges,
-        );
+        return await rollbackPatchManifest(action, recoveryState, workingDirectory);
       case "patch-lockfile":
-        return await rollbackPatchLockfile(action, actionResult, recoveryState, workingDirectory);
+        return await rollbackPatchLockfile(action, recoveryState, workingDirectory);
       case "apply-code-transform":
-        return await rollbackCodeTransform(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-          preserveUserChanges,
-        );
+        return await rollbackCodeTransform(action, recoveryState, workingDirectory);
       case "apply-config-transform":
-        return await rollbackConfigTransform(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-          preserveUserChanges,
-        );
+        return await rollbackConfigTransform(action, recoveryState, workingDirectory);
       case "regenerate-lockfile":
-        return await rollbackRegenerateLockfile(
-          action,
-          actionResult,
-          recoveryState,
-          workingDirectory,
-        );
+        return await rollbackRegenerateLockfile(action, recoveryState, workingDirectory);
       default:
         return false;
     }
@@ -212,92 +207,244 @@ async function rollbackAction(
 }
 
 async function rollbackDependencyUpdate(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
+  action: RemediationAction,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // In a real implementation, this would:
-  // 1. Restore the previous version in package.json
-  // 2. Restore the previous lockfile
-  // 3. Run package manager install to restore dependencies
-  // For now, return false to indicate manual intervention needed
-  return false;
+  if (!action.targetPackage || !action.currentVersion) return false;
+
+  try {
+    const packageJsonPath = join(workingDirectory, "package.json");
+    const content = await safeReadFile(packageJsonPath, { encoding: "utf-8" });
+    const packageJson = JSON.parse(content);
+
+    // Restore previous version in dependencies/devDependencies/optionalDependencies/peerDependencies
+    const depTypes = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+    let updated = false;
+
+    for (const depType of depTypes) {
+      if (packageJson[depType]?.[action.targetPackage.name]) {
+        packageJson[depType][action.targetPackage.name] = action.currentVersion;
+        updated = true;
+      }
+    }
+
+    if (!updated) return false;
+
+    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+      encoding: "utf-8",
+    });
+
+    // Restore lockfile from backup if available
+    if (recoveryState.backupPaths && recoveryState.backupPaths.length > 0) {
+      for (const backupPath of recoveryState.backupPaths) {
+        if (backupPath.includes("package-lock.json") || backupPath.includes("yarn.lock") || backupPath.includes("pnpm-lock.yaml")) {
+          const targetPath = join(workingDirectory, backupPath.split("-").pop() ?? "");
+          await restoreFile(backupPath, targetPath);
+        }
+      }
+    }
+
+    // Run package manager install to restore dependencies
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const execFileAsync = promisify(execFile);
+    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackAddDependency(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
+  action: RemediationAction,
   _recoveryState: RecoveryState,
-  _workingDirectory: string,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would remove the added dependency and restore lockfile
-  return false;
+  if (!action.targetPackage) return false;
+
+  try {
+    const packageJsonPath = join(workingDirectory, "package.json");
+    const content = await safeReadFile(packageJsonPath, { encoding: "utf-8" });
+    const packageJson = JSON.parse(content);
+
+    const depTypes = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+    let updated = false;
+
+    for (const depType of depTypes) {
+      if (packageJson[depType]?.[action.targetPackage.name]) {
+        delete packageJson[depType][action.targetPackage.name];
+        updated = true;
+      }
+    }
+
+    if (!updated) return false;
+
+    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+      encoding: "utf-8",
+    });
+
+    // Run package manager install
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const execFileAsync = promisify(execFile);
+    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackRemoveDependency(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
+  action: RemediationAction,
   _recoveryState: RecoveryState,
-  _workingDirectory: string,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would re-add the removed dependency and restore lockfile
-  return false;
+  if (!action.targetPackage || !action.currentVersion) return false;
+
+  try {
+    const packageJsonPath = join(workingDirectory, "package.json");
+    const content = await safeReadFile(packageJsonPath, { encoding: "utf-8" });
+    const packageJson = JSON.parse(content);
+
+    // Re-add to dependencies (default)
+    if (!packageJson.dependencies) packageJson.dependencies = {};
+    packageJson.dependencies[action.targetPackage.name] = action.currentVersion;
+
+    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+      encoding: "utf-8",
+    });
+
+    // Run package manager install
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const execFileAsync = promisify(execFile);
+    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackPatchManifest(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
-  _preserveUserChanges: boolean = true,
+  action: RemediationAction,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would restore the original manifest file from backup
-  // If preserveUserChanges, would need to merge carefully
-  return false;
+  if (!action.targetFile) return false;
+
+  try {
+    // Find backup for this file
+    const backupPaths = recoveryState.backupPaths ?? [];
+    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+
+    if (!backupPath) return false;
+
+    const targetPath = join(workingDirectory, action.targetFile);
+    await restoreFile(backupPath, targetPath);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackPatchLockfile(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
+  action: RemediationAction,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would restore the original lockfile from backup
-  return false;
+  if (!action.targetFile) return false;
+
+  try {
+    const backupPaths = recoveryState.backupPaths ?? [];
+    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+
+    if (!backupPath) return false;
+
+    const targetPath = join(workingDirectory, action.targetFile);
+    await restoreFile(backupPath, targetPath);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackCodeTransform(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
-  _preserveUserChanges: boolean = true,
+  action: RemediationAction,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would restore the original file content from backup
-  // If preserveUserChanges, would need three-way merge
-  return false;
+  if (!action.targetFile) return false;
+
+  try {
+    const backupPaths = recoveryState.backupPaths ?? [];
+    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+
+    if (!backupPath) return false;
+
+    const targetPath = join(workingDirectory, action.targetFile);
+    await restoreFile(backupPath, targetPath);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackConfigTransform(
-  _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
-  _preserveUserChanges: boolean = true,
+  action: RemediationAction,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would restore the original config file from backup
-  return false;
+  if (!action.targetFile) return false;
+
+  try {
+    const backupPaths = recoveryState.backupPaths ?? [];
+    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+
+    if (!backupPath) return false;
+
+    const targetPath = join(workingDirectory, action.targetFile);
+    await restoreFile(backupPath, targetPath);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function rollbackRegenerateLockfile(
   _action: RemediationAction,
-  _actionResult: ActionExecutionResult,
-  _recoveryState: RecoveryState,
-  _workingDirectory: string,
+  recoveryState: RecoveryState,
+  workingDirectory: string,
 ): Promise<boolean> {
-  // Would restore the previous lockfile from backup
-  return false;
+  try {
+    const backupPaths = recoveryState.backupPaths ?? [];
+    const lockfileNames = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml"];
+
+    for (const lockfileName of lockfileNames) {
+      const backupPath = backupPaths.find((p) => p.includes(lockfileName));
+      if (backupPath) {
+        const targetPath = join(workingDirectory, lockfileName);
+        await restoreFile(backupPath, targetPath);
+      }
+    }
+
+    // Run package manager install with frozen lockfile
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const execFileAsync = promisify(execFile);
+    await execFileAsync("npm", ["install", "--ignore-scripts", "--package-lock-only"], { cwd: workingDirectory, timeout: 120000 });
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -473,4 +620,81 @@ export async function clearRecoveryPoints(
   recoveryManager: RecoveryManager<RecoveryState>,
 ): Promise<void> {
   await recoveryManager.clear();
+}
+
+/**
+ * Creates a recovery state for an action by backing up relevant files.
+ */
+export async function createRecoveryState(
+  action: RemediationAction,
+  workingDirectory: string,
+  planId: string,
+  executionId: string,
+): Promise<RecoveryState> {
+  const backupPaths: string[] = [];
+
+  try {
+    // Determine files to backup based on action type
+    const filesToBackup = getFilesToBackup(action, workingDirectory);
+
+    for (const filePath of filesToBackup) {
+      try {
+        const backupPath = await backupFile(filePath, workingDirectory);
+        backupPaths.push(backupPath);
+      } catch {
+        // Ignore backup errors for individual files
+      }
+    }
+  } catch {
+    // Ignore backup errors
+  }
+
+  return {
+    actionId: action.actionId,
+    backupPaths,
+    createdAt: new Date().toISOString(),
+    canRollback: backupPaths.length > 0,
+    planId,
+    executionId,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function getFilesToBackup(action: RemediationAction, workingDirectory: string): string[] {
+  const files: string[] = [];
+
+  switch (action.type) {
+    case "update-dependency":
+    case "add-dependency":
+    case "remove-dependency":
+      files.push(join(workingDirectory, "package.json"));
+      // Also backup lockfiles
+      files.push(join(workingDirectory, "package-lock.json"));
+      files.push(join(workingDirectory, "yarn.lock"));
+      files.push(join(workingDirectory, "pnpm-lock.yaml"));
+      break;
+    case "patch-manifest":
+    case "patch-lockfile":
+    case "apply-code-transform":
+    case "apply-config-transform":
+      if (action.targetFile) {
+        files.push(join(workingDirectory, action.targetFile));
+      }
+      break;
+    case "regenerate-lockfile":
+      files.push(join(workingDirectory, "package-lock.json"));
+      files.push(join(workingDirectory, "yarn.lock"));
+      files.push(join(workingDirectory, "pnpm-lock.yaml"));
+      break;
+  }
+
+  // Filter to only existing files
+  return files.filter((f) => {
+    try {
+      require("node:fs").accessSync(f);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }

@@ -278,13 +278,163 @@ export function reviewPermissions(path: string, mode: number): SecurityIssue[] {
  * Comprehensive security scan for a repository.
  */
 export async function scanRepositorySecurity(
-  _rootPath: string,
-  _options: SecurityScanOptions = {},
+  rootPath: string,
+  options: SecurityScanOptions = {},
 ): Promise<SecurityIssue[]> {
   const issues: SecurityIssue[] = [];
+  const {
+    secretPatterns = DEFAULT_SECRET_PATTERNS,
+    forbiddenPaths = DEFAULT_FORBIDDEN_PATHS,
+    maxFileSize = 1024 * 1024, // 1MB default
+  } = options;
 
-  // This is a placeholder - real implementation would walk the filesystem
-  // For now, we export the utilities above for use in other packages
+  // Use node:fs for filesystem operations
+  const fs = await import("node:fs/promises");
+  const path = await import("node:path");
+
+  async function walkDirectory(dir: string): Promise<void> {
+    try {
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name);
+
+        // Skip node_modules, .git, and other common directories
+        if (
+          entry.name === "node_modules" ||
+          entry.name === ".git" ||
+          entry.name === "dist" ||
+          entry.name === "build" ||
+          entry.name === ".next" ||
+          entry.name === "coverage"
+        ) {
+          continue;
+        }
+
+        if (entry.isDirectory()) {
+          await walkDirectory(fullPath);
+        } else if (entry.isFile()) {
+          // Check file size
+          const stats = await fs.stat(fullPath);
+          if (stats.size > maxFileSize) {
+            continue; // Skip large files
+          }
+
+          // Skip binary files based on extension
+          const ext = path.extname(entry.name).toLowerCase();
+          if (
+            [".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".woff", ".woff2", ".ttf", ".eot", ".pdf", ".zip", ".tar", ".gz", ".exe", ".dll", ".so", ".dylib", ".class", ".jar", ".wasm", ".map"].includes(
+              ext,
+            )
+          ) {
+            continue;
+          }
+
+          try {
+            const content = await fs.readFile(fullPath, "utf-8");
+
+            // Scan for secrets
+            const secretIssues = scanForSecrets(content, secretPatterns);
+            for (const issue of secretIssues) {
+              issues.push({
+                ...issue,
+                location: fullPath,
+                context: { ...issue.context, file: fullPath },
+              });
+            }
+
+            // Check for path traversal in content (e.g., require/import statements)
+            const pathTraversalIssues = scanForPathTraversal(content);
+            for (const issue of pathTraversalIssues) {
+              issues.push({
+                ...issue,
+                location: fullPath,
+                context: { ...issue.context, file: fullPath },
+              });
+            }
+
+            // Check for injection patterns in scripts
+            const injectionIssues = scanForInjection(content);
+            for (const issue of injectionIssues) {
+              issues.push({
+                ...issue,
+                location: fullPath,
+                context: { ...issue.context, file: fullPath },
+              });
+            }
+          } catch {
+            // Skip files that can't be read as UTF-8
+          }
+        }
+      }
+    } catch {
+      // Skip directories that can't be read
+    }
+  }
+
+  await walkDirectory(rootPath);
+  return issues;
+}
+
+/**
+ * Scans content for potential path traversal patterns.
+ */
+function scanForPathTraversal(content: string): SecurityIssue[] {
+  const issues: SecurityIssue[] = [];
+  const patterns = [
+    /require\s*\(\s*['"].*\.\.[/\\]/,
+    /import\s+.*\s+from\s+['"].*\.\.[/\\]/,
+    /fs\.(readFile|writeFile|open|stat)\s*\(\s*['"].*\.\.[/\\]/,
+    /path\.join\s*\(\s*['"].*\.\.[/\\]/,
+    /\.\.\/[/\\]/,
+    /\.\.\\\\[/\\]/,
+  ];
+
+  for (const pattern of patterns) {
+    const globalPattern = new RegExp(pattern.source, pattern.flags + (pattern.flags.includes("g") ? "" : "g"));
+    let match: RegExpExecArray | null;
+    while ((match = globalPattern.exec(content)) !== null) {
+      issues.push({
+        type: "path-traversal",
+        severity: "medium",
+        message: `Potential path traversal in code: ${match[0].slice(0, 100)}`,
+        context: { pattern: pattern.source, match: match[0] },
+      });
+      if (!globalPattern.global) break;
+    }
+  }
+
+  return issues;
+}
+
+/**
+ * Scans content for potential injection patterns.
+ */
+function scanForInjection(content: string): SecurityIssue[] {
+  const issues: SecurityIssue[] = [];
+  const patterns = [
+    /eval\s*\(/,
+    /Function\s*\(/,
+    /setTimeout\s*\(\s*['"]/,
+    /setInterval\s*\(\s*['"]/,
+    /exec\s*\(/,
+    /spawn\s*\(/,
+    /shell\s*\(/,
+    /`.*\$\{.*\}.*`/,
+  ];
+
+  for (const pattern of patterns) {
+    const globalPattern = new RegExp(pattern.source, pattern.flags + (pattern.flags.includes("g") ? "" : "g"));
+    let match: RegExpExecArray | null;
+    while ((match = globalPattern.exec(content)) !== null) {
+      issues.push({
+        type: "injection",
+        severity: "high",
+        message: `Potential code injection: ${match[0].slice(0, 100)}`,
+        context: { pattern: pattern.source, match: match[0] },
+      });
+      if (!globalPattern.global) break;
+    }
+  }
 
   return issues;
 }

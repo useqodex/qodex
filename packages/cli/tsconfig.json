@@ -5,14 +5,19 @@
     "outDir": "dist",
     "rootDir": "src",
     "declarationDir": "dist/types",
-    "noEmit": false
+    "noEmit": false,
+    "baseUrl": "../..",
+    "paths": {
+      "@qodex/common": ["packages/common/dist/types"]
+    }
   },
   "references": [
     { "path": "../domain" },
     { "path": "../registry" },
     { "path": "../graph" },
     { "path": "../updates" },
-    { "path": "../reporting" }
+    { "path": "../reporting" },
+    { "path": "../common" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "*.test.ts"]
