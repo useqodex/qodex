@@ -20,7 +20,7 @@ describe("normalizeCtrfGithubSummary", () => {
     expect(normalized).toContain(
       "![passed](https://ctrf.io/assets/github/check-circle.svg)  All passed",
     );
-    expect(normalized).toContain("All passed<br>\n![tests]");
+    expect(normalized).toContain("All passed  \n![tests]");
     expect(normalized).toContain("![tests](https://ctrf.io/assets/github/beaker.svg)  377 tests");
     expect(normalized).toContain("![tool](https://ctrf.io/assets/github/tools.svg)  Vitest");
     expect(normalized).not.toContain("\n\n");
@@ -48,8 +48,8 @@ describe("normalizeCtrfGithubSummary", () => {
     expect(failedIndex).toBeGreaterThan(passedIndex);
     expect(warningIndex).toBeGreaterThan(failedIndex);
     expect(testsIndex).toBeGreaterThan(warningIndex);
-    expect(normalized).toContain("375 passed<br>\n![failed]");
-    expect(normalized).toContain("1 flaky<br>\n![tests]");
+    expect(normalized).toContain("375 passed  \n![failed]");
+    expect(normalized).toContain("1 flaky  \n![tests]");
     expect(normalized).toContain("375 passed");
     expect(normalized).toContain("2 failed");
     expect(normalized).toContain("1 flaky");

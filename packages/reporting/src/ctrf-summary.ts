@@ -16,7 +16,7 @@ export function normalizeCtrfGithubSummary(summary: string): string {
   const plainSummary = [...orderedStatusLines, ...contentLines]
     .map((line) => line.trim())
     .filter(Boolean)
-    .join("<br>\n")
+    .join("  \n")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/\*([^*\n]+)\*/g, "$1")
     .replace(/<\/?(?:details|summary|strong)>/gi, "")
