@@ -47,19 +47,19 @@ export const severityLabels: Record<Severity, string> = {
 } as const;
 
 export const severityIcons: Record<Severity, string> = {
-  critical: "🔴",
-  high: "🟠",
-  moderate: "🟡",
-  low: "🟢",
-  info: "⚪",
+  critical: "❌",
+  high: "❌",
+  moderate: "⚠️",
+  low: "⚠️",
+  info: "❓",
 } as const;
 
 export const severityBadges: Record<Severity, string> = {
-  critical: "`🔴 Critical`",
-  high: "`🟠 High`",
-  moderate: "`🟡 Moderate`",
-  low: "`🟢 Low`",
-  info: "`⚪ Info`",
+  critical: "`❌ Critical`",
+  high: "`❌ High`",
+  moderate: "`⚠️ Moderate`",
+  low: "`⚠️ Low`",
+  info: "`❓ Info`",
 } as const;
 
 export const statusLabels: Record<Status, string> = {
@@ -76,10 +76,10 @@ export const statusIcons: Record<Status, string> = {
   passed: "✅",
   "passed-with-warnings": "⚠️",
   failed: "❌",
-  cancelled: "⏹️",
-  partial: "🔶",
+  cancelled: "⏭️",
+  partial: "⚠️",
   skipped: "⏭️",
-  "not-applicable": "➖",
+  "not-applicable": "❓",
 } as const;
 
 // ============================================================================

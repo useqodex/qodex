@@ -11,7 +11,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"]
+      "outputs": ["coverage/**", "test-results/**"]
     },
     "test:coverage": {
       "dependsOn": ["^build"],

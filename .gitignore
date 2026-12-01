@@ -52,6 +52,7 @@ apps/docs/next-env.d.ts
 .test-output/
 .test-results/
 .test-cache/
+packages/*/test-results/
 
 artifacts/
 reports/

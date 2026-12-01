@@ -6,7 +6,7 @@ and uses a `Qodex / ...` display name.
 
 | Workflow                                           | Responsibilities                                                                                             |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [`qodex-ci.yml`](./qodex-ci.yml)                   | Lint, type checks, tests, build, and source policy.                                                          |
+| [`qodex-ci.yml`](./qodex-ci.yml)                   | Lint, type checks, CTRF test report, build, and source policy.                                               |
 | [`qodex-analysis.yml`](./qodex-analysis.yml)       | Dependency scan, risk assessment, graph report, PR review, and report artifacts.                             |
 | [`qodex-updates.yml`](./qodex-updates.yml)         | Registry-backed dry-run plans and an explicitly requested bot dry run. No automatic mutation or PR creation. |
 | [`qodex-reusable.yml`](./qodex-reusable.yml)       | Reusable scan, risk, update-plan, review, and full-pipeline entry point.                                     |

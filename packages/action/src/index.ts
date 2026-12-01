@@ -97,6 +97,7 @@ interface ActionInputs {
   dryRun: boolean;
   configFile: string;
   resultFile: string;
+  summary: boolean;
 }
 
 interface PRInfo {
@@ -134,6 +135,7 @@ function getInputs(): ActionInputs {
     dryRun: core.getBooleanInput("dry-run"),
     configFile: core.getInput("config-file"),
     resultFile: core.getInput("result-file"),
+    summary: core.getBooleanInput("summary"),
   };
 }
 
@@ -875,8 +877,10 @@ async function main(): Promise<void> {
       await addWorkflowAnnotations(result.output);
     }
 
-    appendWorkflowSummary(report, githubContext, checkRunUrl);
-    await core.summary.write({ overwrite: true });
+    if (inputs.summary) {
+      appendWorkflowSummary(report, githubContext, checkRunUrl);
+      await core.summary.write({ overwrite: true });
+    }
 
     // Post PR comment for risk and update modes
     if (

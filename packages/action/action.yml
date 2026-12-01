@@ -41,6 +41,10 @@ inputs:
     description: "Write the full JSON result to a file relative to working-directory instead of an action output"
     required: false
     default: ""
+  summary:
+    description: "Write a Job Summary for this action invocation"
+    required: false
+    default: "true"
 
 outputs:
   scan-result:

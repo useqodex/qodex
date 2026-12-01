@@ -81,6 +81,7 @@ function setupMocks(mode: string, overrides: Record<string, string> = {}): void 
     const inputs: Record<string, boolean> = {
       "fail-on-risk": true,
       "dry-run": false,
+      summary: overrides.summary !== "false",
     };
     return inputs[name] ?? false;
   });
@@ -105,6 +106,14 @@ describe("Action entry point", () => {
     expect(core.summary.addList).toHaveBeenCalled();
     expect(core.summary.addTable).not.toHaveBeenCalled();
     expect(mockSetFailed).not.toHaveBeenCalled();
+  });
+
+  it("can suppress the job summary when a workflow combines action results", async () => {
+    setupMocks("scan", { summary: "false" });
+    await import("../src/index.js");
+
+    expect(core.summary.addHeading).not.toHaveBeenCalled();
+    expect(core.summary.write).not.toHaveBeenCalled();
   });
 
   it("writes a result file without passing the full JSON through action outputs", async () => {

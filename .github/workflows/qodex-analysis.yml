@@ -45,6 +45,7 @@ jobs:
           mode: scan
           github-token: ${{ secrets.GITHUB_TOKEN }}
           result-file: qodex-scan-result.json
+          summary: false
 
       - name: Assess dependency risk
         id: risk

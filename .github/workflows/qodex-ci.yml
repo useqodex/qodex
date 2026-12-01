@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   validate:
@@ -33,7 +34,32 @@ jobs:
         run: npm run check-types
 
       - name: Run tests
-        run: npm run test
+        run: npm run test:ci
+
+      - name: Publish test report
+        if: always()
+        uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
+        with:
+          report-path: packages/**/test-results/junit.xml
+          integrations-config: |
+            {
+              "junit-to-ctrf": {
+                "enabled": true,
+                "action": "convert",
+                "options": {
+                  "output": "./reports/ctrf-tests.json",
+                  "toolname": "Vitest",
+                  "useSuiteName": true
+                }
+              }
+            }
+          github-report: true
+          status-check: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          status-check-name: Qodex / Tests
+          annotate: true
+          exit-on-no-files: true
+          exit-on-empty: true
+          exit-on-fail: true
 
       - name: Build packages
         run: npm run build
