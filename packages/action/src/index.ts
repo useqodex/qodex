@@ -1,5 +1,7 @@
 // Qodex GitHub Action entry point
 
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 import {
@@ -88,6 +90,7 @@ interface ActionInputs {
   updateStrategy: string;
   dryRun: boolean;
   configFile: string;
+  resultFile: string;
 }
 
 interface PRInfo {
@@ -124,7 +127,30 @@ function getInputs(): ActionInputs {
     updateStrategy: core.getInput("update-strategy"),
     dryRun: core.getBooleanInput("dry-run"),
     configFile: core.getInput("config-file"),
+    resultFile: core.getInput("result-file"),
   };
+}
+
+async function writeResult(
+  inputs: ActionInputs,
+  outputName: string,
+  output: string,
+): Promise<void> {
+  if (!inputs.resultFile) {
+    core.setOutput(outputName, output);
+    return;
+  }
+
+  const workingDirectory = resolve(inputs.workingDirectory);
+  const resultPath = resolve(workingDirectory, inputs.resultFile);
+  const relativePath = relative(workingDirectory, resultPath);
+  if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+    throw new Error("result-file must be located inside working-directory");
+  }
+
+  await mkdir(dirname(resultPath), { recursive: true });
+  await writeFile(resultPath, output, "utf8");
+  core.info(`Wrote ${inputs.mode} result to ${relativePath}`);
 }
 
 async function getPRInfo(token: string): Promise<PRInfo> {
@@ -648,7 +674,8 @@ async function main(): Promise<void> {
 
     if (!shouldRunOnFork(prInfo)) {
       core.setOutput("exit-code", "0");
-      core.setOutput(
+      await writeResult(
+        inputs,
         `${inputs.mode}-result`,
         JSON.stringify({
           command: inputs.mode,
@@ -668,15 +695,15 @@ async function main(): Promise<void> {
     switch (inputs.mode) {
       case "scan":
         result = await runScan(inputs, prInfo, token);
-        core.setOutput("scan-result", result.output);
+        await writeResult(inputs, "scan-result", result.output);
         break;
       case "risk":
         result = await runRisk(inputs, prInfo, token);
-        core.setOutput("risk-result", result.output);
+        await writeResult(inputs, "risk-result", result.output);
         break;
       case "update":
         result = await runUpdate(inputs, prInfo, token);
-        core.setOutput("update-result", result.output);
+        await writeResult(inputs, "update-result", result.output);
         break;
       default:
         core.setFailed(`Unknown mode: ${inputs.mode}`);

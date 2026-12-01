@@ -44,12 +44,7 @@ jobs:
         with:
           mode: scan
           github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Save scan result
-        if: steps.scan.outcome == 'success'
-        env:
-          SCAN_RESULT: ${{ steps.scan.outputs.scan-result }}
-        run: printf '%s' "$SCAN_RESULT" > qodex-scan-result.json
+          result-file: qodex-scan-result.json
 
       - name: Assess dependency risk
         id: risk
@@ -59,15 +54,10 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fail-on-risk: true
           risk-min-severity: moderate
-
-      - name: Save risk result
-        if: always() && steps.risk.outputs.risk-result != ''
-        env:
-          RISK_RESULT: ${{ steps.risk.outputs.risk-result }}
-        run: printf '%s' "$RISK_RESULT" > qodex-risk-result.json
+          result-file: qodex-risk-result.json
 
       - name: Analyze dependency call-site reachability
-        if: always() && steps.risk.outputs.risk-result != ''
+        if: always() && hashFiles('qodex-risk-result.json') != ''
         run: node packages/cli/dist/cli.js reachability --findings qodex-risk-result.json --workspace . --format json > qodex-reachability-result.json
 
       - name: Build dependency graph

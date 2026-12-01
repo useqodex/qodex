@@ -1,5 +1,7 @@
 // Action integration tests
 
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as core from "@actions/core";
 import { discoverDependencies } from "@qodex/registry";
@@ -43,7 +45,7 @@ const mockGetBooleanInput = vi.mocked(core.getBooleanInput);
 const mockSetOutput = vi.mocked(core.setOutput);
 const mockSetFailed = vi.mocked(core.setFailed);
 
-function setupMocks(mode: string): void {
+function setupMocks(mode: string, overrides: Record<string, string> = {}): void {
   mockGetInput.mockImplementation((name: string) => {
     const inputs: Record<string, string> = {
       mode,
@@ -54,6 +56,8 @@ function setupMocks(mode: string): void {
       "update-strategy": "compatible",
       "dry-run": "false",
       "config-file": "",
+      "result-file": "",
+      ...overrides,
     };
     return inputs[name] || "";
   });
@@ -82,6 +86,25 @@ describe("Action entry point", () => {
     expect(mockSetOutput).toHaveBeenCalledWith("scan-result", expect.any(String));
     expect(mockSetOutput).toHaveBeenCalledWith("exit-code", "0");
     expect(mockSetFailed).not.toHaveBeenCalled();
+  });
+
+  it("writes a result file without passing the full JSON through action outputs", async () => {
+    const workingDirectory = await mkdtemp(join(tmpdir(), "qodex-action-output-"));
+    try {
+      setupMocks("scan", {
+        "working-directory": workingDirectory,
+        "result-file": "reports/scan.json",
+      });
+      await import("../src/index.js");
+
+      await vi.waitFor(async () => {
+        const result = await readFile(join(workingDirectory, "reports", "scan.json"), "utf8");
+        expect(JSON.parse(result)).toMatchObject({ command: "scan" });
+      });
+      expect(mockSetOutput).not.toHaveBeenCalledWith("scan-result", expect.any(String));
+    } finally {
+      await rm(workingDirectory, { recursive: true, force: true });
+    }
   });
 
   it("should run risk mode and output results", async () => {

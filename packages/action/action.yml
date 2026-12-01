@@ -37,6 +37,10 @@ inputs:
     description: "Path to qodex config file"
     required: false
     default: ""
+  result-file:
+    description: "Write the full JSON result to a file relative to working-directory instead of an action output"
+    required: false
+    default: ""
 
 outputs:
   scan-result:
