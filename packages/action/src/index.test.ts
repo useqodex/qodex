@@ -17,7 +17,13 @@ vi.mock("@actions/core", () => ({
   warning: vi.fn(),
   debug: vi.fn(),
   summary: {
-    addRaw: vi.fn(),
+    addHeading: vi.fn().mockReturnThis(),
+    addQuote: vi.fn().mockReturnThis(),
+    addList: vi.fn().mockReturnThis(),
+    addDetails: vi.fn().mockReturnThis(),
+    addLink: vi.fn().mockReturnThis(),
+    addEOL: vi.fn().mockReturnThis(),
+    addTable: vi.fn().mockReturnThis(),
     write: vi.fn(),
   },
 }));
@@ -85,6 +91,9 @@ describe("Action entry point", () => {
 
     expect(mockSetOutput).toHaveBeenCalledWith("scan-result", expect.any(String));
     expect(mockSetOutput).toHaveBeenCalledWith("exit-code", "0");
+    expect(core.summary.addHeading).toHaveBeenCalledWith("Qodex / Dependency Analysis", 1);
+    expect(core.summary.addList).toHaveBeenCalled();
+    expect(core.summary.addTable).not.toHaveBeenCalled();
     expect(mockSetFailed).not.toHaveBeenCalled();
   });
 

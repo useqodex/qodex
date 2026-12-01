@@ -152,17 +152,17 @@ export function buildRiskReport(data: RiskReportData): Report {
   const sections: Section[] = [];
 
   if (policyViolations > 0) {
-    const violationRows = policyEvaluation.matched
+    const violations = policyEvaluation.matched
       .map(
         (m) =>
-          `| ${m.packageName} | ${m.severity} | ${m.policyName} | ${m.failOnMatch ? "Yes" : "No"} |`,
+          `- ${m.severity} · ${m.packageName} · ${m.policyName} · Fail on match: ${m.failOnMatch ? "Yes" : "No"}`,
       )
       .join("\n");
 
     sections.push({
       heading: "Policy Violations",
       level: 3,
-      content: `| Package | Severity | Policy | Fail on Match |\n|---|---:|---|---:|\n${violationRows}`,
+      content: violations,
     });
   }
 
@@ -420,18 +420,18 @@ export function buildUpdateReport(data: UpdateReportData): Report {
   };
 
   if (updates.length > 0) {
-    const updateRows = updates
+    const updateItems = updates
       .slice(0, 50)
       .map(
         (u) =>
-          `| ${u.packageIdentity.name} | ${u.fromVersion} | ${u.toVersion} | ${u.updateType} | ${u.requiresApproval ? "Yes" : "No"} |`,
+          `- ${u.packageIdentity.name}: ${u.fromVersion} → ${u.toVersion} (${u.updateType}; approval ${u.requiresApproval ? "required" : "not required"})`,
       )
       .join("\n");
 
     sections.push({
       heading: "Planned Updates",
       level: 3,
-      content: `| Package | Current | Target | Type | Approval |\n|---|---|---|---:|---:|\n${updateRows}`,
+      content: updateItems,
     });
 
     if (updates.length > 50) {

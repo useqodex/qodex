@@ -20,19 +20,25 @@ import type {
   UpdateType,
 } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
-import type { Severity } from "@qodex/reporting";
 import {
   buildRiskReport,
   buildScanReport,
   buildUpdateReport,
   type CheckAnnotation,
+  categoryLabels,
+  type GitHubRenderContext,
   getCheckConclusion,
   getCommentMarker,
+  type Report,
   type RiskReportData,
   renderCheckRunOutput,
-  renderGitHubSummary,
   renderPRComment,
   type ScanReportData,
+  type Severity,
+  severityIcons,
+  severityLabels,
+  statusIcons,
+  statusLabels,
   type UpdateReportData,
 } from "@qodex/reporting";
 import { defaultPolicies, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
@@ -299,9 +305,6 @@ async function runScan(
     },
   };
 
-  const report = buildScanReport(reportData);
-  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
-
   const output = JSON.stringify({
     command: "scan",
     repository: discoveryResult.repository,
@@ -384,9 +387,6 @@ async function runRisk(
       mode: "risk",
     },
   };
-
-  const report = buildRiskReport(reportData);
-  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
 
   const output = JSON.stringify({
     command: "risk",
@@ -525,9 +525,6 @@ async function runUpdate(
     },
   };
 
-  const report = buildUpdateReport(reportData);
-  const _summary = renderGitHubSummary(report, { githubContext: createGitHubContext(prInfo) });
-
   const output = JSON.stringify({
     command: "update",
     repository: discoveryResult.repository,
@@ -659,6 +656,132 @@ async function createCheckRun(
   }
 }
 
+function escapeSummaryText(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function escapeSummaryMarkdown(text: string): string {
+  const markdownEscaped = [...text]
+    .map((character) => ("\\`*_{}[]()#+.!|".includes(character) ? `\\${character}` : character))
+    .join("");
+  return escapeSummaryText(markdownEscaped);
+}
+
+function renderSummaryDetails(content: string): string {
+  const items = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const bullet = line.match(/^[-*]\s+(.*)$/);
+      return `- ${escapeSummaryMarkdown(bullet?.[1] ?? line)}`;
+    });
+
+  return items.length > 0 ? `\n\n${items.join("\n")}\n\n` : "";
+}
+
+function formatSummaryFinding(finding: Report["findings"][number]): string {
+  const severity = severityLabels[finding.severity] ?? finding.severity;
+  const category = categoryLabels[finding.category] ?? finding.category;
+  const title = finding.package ? `${finding.package}: ${finding.title}` : finding.title;
+  const detail = finding.description ? ` — ${finding.description}` : "";
+  const recommendation = finding.recommendation ? ` Recommendation: ${finding.recommendation}` : "";
+  const text = `${severityIcons[finding.severity] ?? ""} ${severity} · ${category} · ${title}${detail}${recommendation}`;
+  return escapeSummaryText(text.slice(0, 1000));
+}
+
+function appendWorkflowSummary(report: Report, context: GitHubRenderContext): void {
+  const summary = core.summary;
+  const status = `${statusIcons[report.status] ?? ""} ${statusLabels[report.status] ?? report.status}`;
+
+  summary.addHeading(escapeSummaryText(report.title), 1);
+  if (report.subtitle) summary.addQuote(escapeSummaryText(report.subtitle));
+  summary.addQuote(`${status} · ${(report.execution.durationMs / 1000).toFixed(2)} seconds`);
+
+  if (report.summary.length > 0) {
+    summary.addHeading("Overview", 2);
+    summary.addList(
+      report.summary.map((metric) =>
+        escapeSummaryText(
+          `${metric.label}: ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`,
+        ),
+      ),
+    );
+  }
+
+  summary.addHeading(`Findings (${report.findings.length})`, 2);
+  if (report.findings.length === 0) {
+    summary.addQuote("No findings detected.");
+  } else {
+    const visibleFindings = report.findings.slice(0, 20);
+    summary.addList(visibleFindings.map(formatSummaryFinding));
+
+    const additionalFindings = report.findings.slice(20, 100);
+    if (additionalFindings.length > 0) {
+      summary.addDetails(
+        `${additionalFindings.length} additional findings`,
+        renderSummaryDetails(additionalFindings.map(formatSummaryFinding).join("\n")),
+      );
+    }
+
+    const omittedCount =
+      report.findings.length - visibleFindings.length - additionalFindings.length;
+    if (omittedCount > 0) {
+      summary.addQuote(`${omittedCount} additional findings omitted from this summary.`);
+    }
+  }
+
+  for (const section of report.sections) {
+    const heading = section.heading || "Additional details";
+    summary.addDetails(escapeSummaryText(heading), renderSummaryDetails(section.content));
+  }
+
+  const executionDetails = [
+    `Mode: ${report.execution.mode}`,
+    `Qodex version: ${report.execution.version}`,
+    ...(context.repository ? [`Repository: ${context.repository}`] : []),
+    ...(context.workflowRun ? [`Workflow run: ${context.workflowRun}`] : []),
+    ...(report.execution.branch ? [`Branch: ${report.execution.branch}`] : []),
+    ...(report.execution.commitSha ? [`Commit: ${report.execution.commitSha}`] : []),
+    `Started: ${report.execution.startTime}`,
+  ];
+  summary.addDetails("Execution details", renderSummaryDetails(executionDetails.join("\n")));
+
+  const links = [
+    ...(context.runUrl ? [{ label: "View workflow run", url: context.runUrl }] : []),
+    ...(context.prUrl ? [{ label: "View pull request", url: context.prUrl }] : []),
+    ...(context.repository && context.commitSha
+      ? [
+          {
+            label: "View commit",
+            url: `https://github.com/${context.repository}/commit/${context.commitSha}`,
+          },
+        ]
+      : []),
+  ];
+
+  if (links.length > 0) {
+    summary.addHeading("Links", 2);
+    for (const link of links) {
+      try {
+        const url = new URL(link.url);
+        if (url.protocol === "https:") {
+          summary
+            .addLink(escapeSummaryText(link.label), escapeSummaryText(url.toString()))
+            .addEOL();
+        }
+      } catch {
+        core.warning(`Skipping invalid summary link: ${link.label}`);
+      }
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const token = createCancellationToken();
   const _diagnostics = core.debug ? core.debug : console.debug;
@@ -712,17 +835,15 @@ async function main(): Promise<void> {
 
     core.setOutput("exit-code", result.exitCode.toString());
 
-    // Add Job Summary using new reporting
-    const summary = renderGitHubSummary(
+    // Write the report with GitHub's native job summary components.
+    const report =
       inputs.mode === "scan"
         ? buildScanReport(result.report as ScanReportData)
         : inputs.mode === "risk"
           ? buildRiskReport(result.report as RiskReportData)
-          : buildUpdateReport(result.report as UpdateReportData),
-      { githubContext: createGitHubContext(prInfo) },
-    );
+          : buildUpdateReport(result.report as UpdateReportData);
 
-    core.summary.addRaw(summary);
+    appendWorkflowSummary(report, createGitHubContext(prInfo));
     await core.summary.write({ overwrite: true });
 
     // Post PR comment for risk and update modes
