@@ -10,7 +10,7 @@ import type {
   DependencyDashboardData,
   GitHubRenderContext,
 } from "./types.js";
-import { dependencyTypeBadges, severityBadges, updateTypeBadges } from "./types.js";
+import { dependencyTypeLabels, severityLabels, updateTypeLabels } from "./types.js";
 
 export interface DashboardRendererOptions {
   interactive?: boolean;
@@ -59,16 +59,7 @@ export class DashboardRenderer {
     this.addLine("## Repository Status");
     this.addLine("");
 
-    const statusIcon =
-      header.configurationStatus === "ok"
-        ? "✅"
-        : header.configurationStatus === "warning"
-          ? "⚠️"
-          : "🔧";
-
-    this.addLine(
-      `**Configuration:** ${statusIcon} ${header.configurationStatus.replace("-", " ")}`,
-    );
+    this.addLine(`**Configuration:** ${header.configurationStatus.replace("-", " ")}`);
     this.addLine(`**Repository:** ${header.repository}`);
     this.addLine(`**Last Updated:** ${header.lastUpdated}`);
     this.addLine("");
@@ -77,7 +68,7 @@ export class DashboardRenderer {
       this.addLine("### Configuration Warnings");
       this.addLine("");
       for (const warning of header.configurationWarnings) {
-        this.addLine(`- ⚠️ ${warning}`);
+        this.addLine(`- ${warning}`);
       }
       this.addLine("");
     }
@@ -90,7 +81,7 @@ export class DashboardRenderer {
     for (const section of sections) {
       if (section.condition === "conditional" && section.items.length === 0) {
         if (section.emptyMessage) {
-          this.addLine(`## ${section.icon} ${section.title}`);
+          this.addLine(`## ${section.title}`);
           this.addLine("");
           this.addLine(`*${section.emptyMessage}*`);
           this.addLine("");
@@ -103,7 +94,7 @@ export class DashboardRenderer {
   }
 
   private renderSection(section: DashboardSection): void {
-    this.addLine(`## ${section.icon} ${section.title}`);
+    this.addLine(`## ${section.title}`);
     this.addLine("");
 
     if (section.items.length === 0) {
@@ -112,26 +103,15 @@ export class DashboardRenderer {
       return;
     }
 
-    // Table header
-    const headers = ["Package", "Type", "Update", "Current", "Target", "Status", "Details"];
-
-    if (this.options.interactive) {
-      headers.unshift("☐"); // Checkbox column
-    }
-
-    this.addLine(`| ${headers.join(" | ")} |`);
-    this.addLine(`| ${headers.map(() => "---").join(" | ")} |`);
-
     const displayItems = section.items.slice(0, this.options.maxItemsPerSection);
 
     for (const item of displayItems) {
-      this.addLine(this.formatDashboardItem(item, section, this.options.interactive));
+      this.addLine(this.formatDashboardItem(item, this.options.interactive));
     }
 
     if (section.items.length > this.options.maxItemsPerSection) {
       const remaining = section.items.length - this.options.maxItemsPerSection;
-      const emptyCells = headers.map(() => "").join(" | ");
-      this.addLine(`| ${emptyCells} | *… and ${remaining} more items* |`);
+      this.addLine(`- ${remaining} more items not shown.`);
     }
 
     this.addLine("");
@@ -145,57 +125,44 @@ export class DashboardRenderer {
     this.addLine("");
   }
 
-  private formatDashboardItem(
-    item: DashboardItem,
-    _section: DashboardSection,
-    interactive: boolean,
-  ): string {
-    const checkbox = interactive
-      ? `- [ ]${item.controlId ? ` name="qodex-action-${item.controlId}"` : ""}`
-      : "";
-
-    const typeBadge = item.type ? dependencyTypeBadges[item.type] : "`—`";
-    const updateBadge = item.updateType ? updateTypeBadges[item.updateType] : "`—`";
+  private formatDashboardItem(item: DashboardItem, interactive: boolean): string {
+    const typeLabel = item.type ? dependencyTypeLabels[item.type] : "—";
+    const updateLabel = item.updateType ? updateTypeLabels[item.updateType] : "—";
     const currentVersion = item.currentVersion ? `\`${item.currentVersion}\`` : "`—`";
     const targetVersion = item.targetVersion ? `\`${item.targetVersion}\`` : "`—`";
     const status = item.status;
     const details = item.details || "`—`";
 
-    // Qodex-specific badges
-    let qodexBadges = "";
+    // Qodex-specific details
+    const qodexDetails: string[] = [];
     if (item.qodex) {
-      const parts: string[] = [];
       if (item.qodex.riskLevel) {
-        parts.push(severityBadges[item.qodex.riskLevel]);
+        qodexDetails.push(`Risk: ${severityLabels[item.qodex.riskLevel]}`);
       }
       if (item.qodex.compatibility) {
-        const compat = item.qodex.compatibility;
-        parts.push(
-          compat.status === "compatible"
-            ? "`✅ Compatible`"
-            : compat.status === "breaking"
-              ? "`⚠️ Breaking`"
-              : "`❓ Unknown`",
-        );
+        qodexDetails.push(`Compatibility: ${item.qodex.compatibility.status}`);
       }
       if (item.qodex.securityStatus) {
-        parts.push(item.qodex.securityStatus.vulnerable ? "`🔓 Vulnerable`" : "`🔒 Secure`");
+        qodexDetails.push(
+          `Security: ${item.qodex.securityStatus.vulnerable ? "Vulnerable" : "Secure"}`,
+        );
       }
-      qodexBadges = parts.length > 0 ? ` ${parts.join(" ")}` : "";
     }
 
-    const cells = [
-      checkbox,
-      item.package,
-      typeBadge,
-      updateBadge,
-      currentVersion,
-      targetVersion,
-      `${status}${qodexBadges}`,
-      details,
+    const prefix = interactive
+      ? `- [ ]${item.controlId ? ` name="qodex-action-${item.controlId}"` : ""}`
+      : "-";
+    const lines = [
+      `${prefix} **${item.package}**`,
+      `  - Type: ${typeLabel}`,
+      `  - Update: ${updateLabel}`,
+      `  - Current: ${currentVersion}`,
+      `  - Target: ${targetVersion}`,
+      `  - Status: ${status}`,
+      `  - Details: ${details}`,
     ];
-
-    return `| ${cells.join(" | ")} |`;
+    if (qodexDetails.length > 0) lines.push(`  - ${qodexDetails.join("; ")}`);
+    return lines.join("\n");
   }
 
   private renderSectionControls(controls: DashboardControl[]): void {
@@ -216,7 +183,7 @@ export class DashboardRenderer {
   }
 
   private renderFooter(footer: DashboardFooter): void {
-    this.addLine("## 🔗 Links");
+    this.addLine("## Links");
     this.addLine("");
 
     for (const link of footer.links) {
@@ -242,31 +209,29 @@ export function renderDashboard(
   return renderer.render(data);
 }
 
-// Helper to create standard dashboard sections with correct icons
-export const dashboardSections: Record<string, { title: string; icon: string; id: string }> = {
-  "repository-problems": { title: "Repository Problems", icon: "🚨", id: "repository-problems" },
-  "config-migration": { title: "Configuration Migration", icon: "🔧", id: "config-migration" },
+// Helper to create standard dashboard sections
+export const dashboardSections: Record<string, { title: string; id: string }> = {
+  "repository-problems": { title: "Repository Problems", id: "repository-problems" },
+  "config-migration": { title: "Configuration Migration", id: "config-migration" },
   "deprecations-replacements": {
     title: "Deprecations & Replacements",
-    icon: "📦",
     id: "deprecations-replacements",
   },
-  "abandoned-packages": { title: "Abandoned Packages", icon: "🪦", id: "abandoned-packages" },
-  "pending-approval": { title: "Pending Approval", icon: "⏳", id: "pending-approval" },
-  "group-size-not-met": { title: "Group Size Not Met", icon: "👥", id: "group-size-not-met" },
-  "awaiting-schedule": { title: "Awaiting Schedule", icon: "📅", id: "awaiting-schedule" },
-  "rate-limited": { title: "Rate-Limited", icon: "🚦", id: "rate-limited" },
-  errored: { title: "Errored Updates", icon: "❌", id: "errored" },
-  "pr-creation-approval": { title: "PR Creation Approval", icon: "✋", id: "pr-creation-approval" },
+  "abandoned-packages": { title: "Abandoned Packages", id: "abandoned-packages" },
+  "pending-approval": { title: "Pending Approval", id: "pending-approval" },
+  "group-size-not-met": { title: "Group Size Not Met", id: "group-size-not-met" },
+  "awaiting-schedule": { title: "Awaiting Schedule", id: "awaiting-schedule" },
+  "rate-limited": { title: "Rate-Limited", id: "rate-limited" },
+  errored: { title: "Errored Updates", id: "errored" },
+  "pr-creation-approval": { title: "PR Creation Approval", id: "pr-creation-approval" },
   "pending-status-checks": {
     title: "Pending Status Checks",
-    icon: "✅",
     id: "pending-status-checks",
   },
-  "pending-automerge": { title: "Pending Automerge", icon: "🤖", id: "pending-automerge" },
-  "other-branches": { title: "Other Branches", icon: "🌿", id: "other-branches" },
-  "open-updates": { title: "Open Updates", icon: "📂", id: "open-updates" },
-  "closed-blocked": { title: "Closed or Blocked Updates", icon: "🚫", id: "closed-blocked" },
+  "pending-automerge": { title: "Pending Automerge", id: "pending-automerge" },
+  "other-branches": { title: "Other Branches", id: "other-branches" },
+  "open-updates": { title: "Open Updates", id: "open-updates" },
+  "closed-blocked": { title: "Closed or Blocked Updates", id: "closed-blocked" },
 };
 
 export function createDashboardSection(
@@ -278,11 +243,10 @@ export function createDashboardSection(
     condition?: "always" | "conditional";
   },
 ): DashboardSection {
-  const section = dashboardSections[id] ?? { id, title: id, icon: "📦" };
+  const section = dashboardSections[id] ?? { id, title: id };
   return {
     id: section.id,
     title: section.title,
-    icon: section.icon,
     condition: options?.condition ?? "conditional",
     emptyMessage: options?.emptyMessage,
     items,

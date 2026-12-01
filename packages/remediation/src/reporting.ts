@@ -175,28 +175,26 @@ export function generateMarkdownReport(report: RemediationReport): string {
 
   lines.push(`## Summary`);
   lines.push("");
-  lines.push(`| Metric | Count |`);
-  lines.push(`|--------|-------|`);
-  lines.push(`| Total Actions | ${report.summary.totalActions} |`);
-  lines.push(`| Successful | ${report.summary.successful} |`);
-  lines.push(`| Failed | ${report.summary.failed} |`);
-  lines.push(`| Skipped | ${report.summary.skipped} |`);
-  lines.push(`| Verified | ${report.summary.verified} |`);
-  lines.push(`| Failed Verification | ${report.summary.failedVerification} |`);
+  lines.push(`- **Total Actions**: ${report.summary.totalActions}`);
+  lines.push(`- **Successful**: ${report.summary.successful}`);
+  lines.push(`- **Failed**: ${report.summary.failed}`);
+  lines.push(`- **Skipped**: ${report.summary.skipped}`);
+  lines.push(`- **Verified**: ${report.summary.verified}`);
+  lines.push(`- **Failed Verification**: ${report.summary.failedVerification}`);
   lines.push("");
 
   lines.push(`## Actions`);
   lines.push("");
-  lines.push(`| Action ID | Type | Category | Target | Status | Verification | Error |`);
-  lines.push(`|-----------|------|----------|--------|--------|--------------|-------|`);
 
   for (const action of report.actions) {
     const error = action.error
       ? action.error.substring(0, 50) + (action.error.length > 50 ? "..." : "")
       : "";
-    lines.push(
-      `| ${action.actionId} | ${action.type} | ${action.category} | ${action.target} | ${action.status} | ${action.verification} | ${error} |`,
-    );
+    lines.push(`- **${action.actionId}** (${action.type}, ${action.category})`);
+    lines.push(`  - Target: ${action.target}`);
+    lines.push(`  - Status: ${action.status}`);
+    lines.push(`  - Verification: ${action.verification}`);
+    if (error) lines.push(`  - Error: ${error}`);
   }
   lines.push("");
 
@@ -211,13 +209,12 @@ export function generateMarkdownReport(report: RemediationReport): string {
 
     lines.push(`### Checks`);
     lines.push("");
-    lines.push(`| Check | Type | Expected | Actual | Duration |`);
-    lines.push(`|-------|------|----------|--------|----------|`);
 
     for (const check of report.verificationSummary.checks) {
-      lines.push(
-        `| ${check.name} | ${check.type} | ${check.expectedOutcome} | ${check.actualOutcome ?? "not-run"} | ${check.durationMs ?? "N/A"}ms |`,
-      );
+      lines.push(`- **${check.name}** (${check.type})`);
+      lines.push(`  - Expected: ${check.expectedOutcome}`);
+      lines.push(`  - Actual: ${check.actualOutcome ?? "not-run"}`);
+      lines.push(`  - Duration: ${check.durationMs ?? "N/A"}ms`);
     }
     lines.push("");
 
@@ -271,8 +268,7 @@ export function generateJsonReport(report: RemediationReport): string {
  */
 export function generateSummaryReport(report: RemediationReport): string {
   const { summary } = report;
-  const status =
-    summary.failed > 0 ? "❌ Failed" : summary.skipped > 0 ? "⚠️ Partial" : "✅ Success";
+  const status = summary.failed > 0 ? "Failed" : summary.skipped > 0 ? "Partial" : "Success";
 
   let text = `${status} **Remediation Report**\n`;
   text += `Plan: ${report.planId}\n`;
@@ -286,11 +282,11 @@ export function generateSummaryReport(report: RemediationReport): string {
   }
 
   if (report.verificationSummary) {
-    text += `\nVerification: ${report.verificationSummary.overallPassed ? "✅ Passed" : "❌ Failed"}`;
+    text += `\nVerification: ${report.verificationSummary.overallPassed ? "Passed" : "Failed"}`;
   }
 
   if (report.recoveryInfo.recoveryRequired) {
-    text += `\n⚠️ Recovery required`;
+    text += "\nRecovery required";
   }
 
   return text;

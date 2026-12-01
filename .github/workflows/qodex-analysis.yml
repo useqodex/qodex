@@ -20,8 +20,6 @@ jobs:
     name: Scan, assess risk, and review
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout

@@ -36,8 +36,6 @@ jobs:
       fail-fast: false
       matrix:
         node-version: ["22.x", "24.x"]
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout
@@ -84,7 +82,7 @@ jobs:
                 }
               }
             }
-          summary-report: true
+          github-report: true
           summary: false
           annotate: false
           exit-on-no-files: true
@@ -92,7 +90,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish Qodex test summary
+      - name: Publish CTRF test report
         if: always() && steps.ctrf-report.outputs.summary != ''
         run: npm exec -- tsx .github/scripts/publish-test-summary.ts
         env:
@@ -102,8 +100,6 @@ jobs:
     name: Check changed dependency licenses
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout

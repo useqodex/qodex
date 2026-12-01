@@ -1,7 +1,6 @@
 // PR Comment Renderer for Qodex
 // Implements Graphite-inspired review experience with overview, walkthrough, findings, recommendations
 
-import { qodexReportIcons, qodexSeverityIcons, qodexStatusIcons } from "./qodex-icons.js";
 import type { Finding, PRCommentRendererOptions, Report, Severity } from "./types.js";
 import { categoryLabels, severityLabels, statusLabels } from "./types.js";
 
@@ -40,12 +39,9 @@ export class PRCommentRenderer {
   }
 
   private renderHeader(report: Report): void {
-    const icon = qodexStatusIcons[report.status];
     const label = statusLabels[report.status] || report.status;
 
-    this.addLine(
-      `# ${icon} ${qodexReportIcons.pullRequest} Qodex ${this.getReportType(report.title)} — ${label}`,
-    );
+    this.addLine(`# Qodex ${this.getReportType(report.title)} — ${label}`);
     if (report.subtitle) {
       this.addLine(`> ${report.subtitle}`);
       this.addLine("");
@@ -81,13 +77,13 @@ export class PRCommentRenderer {
       const severitySummary = Object.entries(bySeverity)
         .map(
           ([severity, findings]) =>
-            `${qodexSeverityIcons[severity as Severity]} **${severityLabels[severity as Severity] || severity}**: ${findings.length}`,
+            `**${severityLabels[severity as Severity] || severity}**: ${findings.length}`,
         )
         .join("  |  ");
       this.addLine(severitySummary);
       this.addLine("");
     } else {
-      this.addLine(`${qodexStatusIcons.passed} No findings detected.`);
+      this.addLine("No findings detected.");
       this.addLine("");
     }
   }
@@ -123,7 +119,7 @@ export class PRCommentRenderer {
   private renderFindings(report: Report): void {
     if (report.findings.length === 0) return;
 
-    this.addLine(`## ${qodexReportIcons.findings} Findings`);
+    this.addLine("## Findings");
     this.addLine("");
 
     const grouped = this.groupFindingsBySeverity(report.findings);
@@ -135,7 +131,7 @@ export class PRCommentRenderer {
       if (!findings || findings.length === 0) continue;
       if (displayed >= maxFindings) break;
 
-      this.addLine(`### ${qodexSeverityIcons[severity]} ${severityLabels[severity]}`);
+      this.addLine(`### ${severityLabels[severity]}`);
       this.addLine("");
 
       for (const finding of findings.slice(0, maxFindings - displayed)) {
@@ -249,15 +245,14 @@ export class PRCommentRenderer {
 
     if (actionableFindings.length === 0) return;
 
-    this.addLine(`## ${qodexReportIcons.settings} Recommended Actions`);
+    this.addLine("## Recommended Actions");
     this.addLine("");
 
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const severityIcon = qodexSeverityIcons[f.severity];
       this.addLine(
-        `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
+        `${i + 1}. **${severityLabels[f.severity]}**: ${f.title}${f.package ? ` (\`${f.package}\`)` : ""}`,
       );
       this.addLine(`   ${f.suggestedFix || f.recommendation}`);
       this.addLine("");
@@ -274,20 +269,18 @@ export class PRCommentRenderer {
 
     if (criticalCount > 0) {
       this.addLine(
-        `${qodexStatusIcons.failed} **Changes Requested** — ${criticalCount} critical finding${criticalCount > 1 ? "s" : ""} must be resolved before merging.`,
+        `**Changes Requested** — ${criticalCount} critical finding${criticalCount > 1 ? "s" : ""} must be resolved before merging.`,
       );
     } else if (highCount > 0) {
       this.addLine(
-        `${qodexStatusIcons["passed-with-warnings"]} **Investigation Needed** — ${highCount} high-severity finding${highCount > 1 ? "s" : ""} require attention.`,
+        `**Investigation Needed** — ${highCount} high-severity finding${highCount > 1 ? "s" : ""} require attention.`,
       );
     } else if (totalFindings > 0) {
       this.addLine(
-        `${qodexStatusIcons["not-applicable"]} **Review Complete** — ${totalFindings} finding${totalFindings > 1 ? "s" : ""} identified. No blocking issues.`,
+        `**Review Complete** — ${totalFindings} finding${totalFindings > 1 ? "s" : ""} identified. No blocking issues.`,
       );
     } else {
-      this.addLine(
-        `${qodexStatusIcons.passed} **Approved** — No findings detected. Safe to merge.`,
-      );
+      this.addLine(`**Approved** — No findings detected. Safe to merge.`);
     }
     this.addLine("");
   }

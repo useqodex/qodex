@@ -1,12 +1,6 @@
 // GitHub Checks API Renderer for Qodex
 // Implements structured check runs with Graphite-inspired annotations and conclusions
 
-import {
-  qodexReportIcons,
-  qodexSeverityIcons,
-  qodexStatusIcons,
-  renderFindingTableHtml,
-} from "./qodex-icons.js";
 import type {
   CheckAnnotation,
   CheckRunOutput,
@@ -15,6 +9,15 @@ import type {
   Severity,
 } from "./types.js";
 import { severityLabels, severityOrder, statusLabels } from "./types.js";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 // Re-export types for external use
 export type { CheckAnnotation, CheckRunOutput };
@@ -51,10 +54,9 @@ export class ChecksRenderer {
   }
 
   private createSummary(report: Report): string {
-    const icon = qodexStatusIcons[report.status];
     const label = statusLabels[report.status] || report.status;
 
-    let summary = `${icon} **${label}**`;
+    let summary = `**${label}**`;
 
     const subtitle = report.subtitle;
     if (subtitle) {
@@ -71,9 +73,7 @@ export class ChecksRenderer {
       for (const severity of ["critical", "high", "moderate", "low", "info"] as Severity[]) {
         const count = bySeverity.get(severity) ?? 0;
         if (count > 0) {
-          severityParts.push(
-            `${qodexSeverityIcons[severity]} ${severityLabels[severity]}: ${count}`,
-          );
+          severityParts.push(`${severityLabels[severity]}: ${count}`);
         }
       }
       if (severityParts.length > 0) {
@@ -94,7 +94,7 @@ export class ChecksRenderer {
 
     // Keep the check details compatible with GitHub's native Markdown rendering.
     if (report.summary.length > 0) {
-      lines.push(`## ${qodexReportIcons.analysis} Analysis Overview`);
+      lines.push("## Analysis Overview");
       lines.push("");
       for (const metric of report.summary) {
         lines.push(`- **${metric.label}**: ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`);
@@ -111,14 +111,19 @@ export class ChecksRenderer {
     }
 
     if (report.findings.length > 0) {
-      lines.push(`## ${qodexReportIcons.findings} Top Findings`);
+      lines.push("## Top Findings");
       lines.push("");
       const maxFindings = this.options.maxFindingsInSummary;
       const findings = [...report.findings].sort(
         (a, b) => severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity),
       );
       const displayed = Math.min(findings.length, maxFindings);
-      lines.push(renderFindingTableHtml(findings.slice(0, maxFindings)));
+      for (const finding of findings.slice(0, maxFindings)) {
+        lines.push(
+          `- **${severityLabels[finding.severity]}**: ${escapeHtml(finding.title)}${finding.package ? ` (\`${escapeHtml(finding.package)}\`)` : ""}`,
+        );
+        if (finding.description) lines.push(`  ${escapeHtml(finding.description)}`);
+      }
       if (displayed < findings.length) {
         lines.push("");
         lines.push(`Showing ${displayed} of ${findings.length} findings.`);
@@ -129,18 +134,14 @@ export class ChecksRenderer {
     if (this.options.includeExecutionMetadata) {
       lines.push("---");
       lines.push("");
-      lines.push(`## ${qodexReportIcons.duration} Execution Details`);
+      lines.push("## Execution Details");
       lines.push("");
       const meta = report.execution;
       lines.push(`- **Qodex Version**: ${meta.version}`);
       lines.push(`- **Mode**: ${meta.mode}`);
-      if (meta.workflowRun)
-        lines.push(`- ${qodexReportIcons.comparison} **Workflow Run**: ${meta.workflowRun}`);
-      if (meta.commitSha)
-        lines.push(
-          `- ${qodexReportIcons.commit} **Commit**: \`${meta.commitSha.substring(0, 8)}\``,
-        );
-      if (meta.branch) lines.push(`- ${qodexReportIcons.branch} **Branch**: \`${meta.branch}\``);
+      if (meta.workflowRun) lines.push(`- **Workflow Run**: ${meta.workflowRun}`);
+      if (meta.commitSha) lines.push(`- **Commit**: \`${meta.commitSha.substring(0, 8)}\``);
+      if (meta.branch) lines.push(`- **Branch**: \`${meta.branch}\``);
       if (meta.environment) lines.push(`- **Environment**: ${meta.environment}`);
       lines.push(
         `- **Started**: ${new Date(meta.startTime).toLocaleString("en-US", { timeZone: "UTC" })} UTC`,

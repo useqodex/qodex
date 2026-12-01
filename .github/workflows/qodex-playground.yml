@@ -16,8 +16,6 @@ jobs:
     name: Inspect a package without changing the repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout

@@ -25,13 +25,9 @@ import {
   buildScanReport,
   buildUpdateReport,
   type CheckAnnotation,
-  createFindingTableRows,
   type GitHubRenderContext,
   getCheckConclusion,
   getCommentMarker,
-  qodexReportIcons,
-  qodexSeverityIcons,
-  qodexStatusIcons,
   type Report,
   type RiskReportData,
   renderCheckRunOutput,
@@ -697,7 +693,7 @@ function appendWorkflowSummary(
   checkRunUrl?: string,
 ): void {
   const summary = core.summary;
-  const status = `${qodexStatusIcons[report.status]} <strong>${escapeSummaryText(statusLabels[report.status] ?? report.status)}</strong>`;
+  const status = `<strong>${escapeSummaryText(statusLabels[report.status] ?? report.status)}</strong>`;
 
   summary.addHeading(escapeSummaryText(report.title), 1);
   if (report.subtitle) summary.addQuote(escapeSummaryText(report.subtitle));
@@ -705,7 +701,7 @@ function appendWorkflowSummary(
 
   const keyMetrics = report.summary.slice(0, 4);
   if (keyMetrics.length > 0) {
-    summary.addHeading(`${qodexReportIcons.analysis} Key results`, 2);
+    summary.addHeading("Key results", 2);
     summary.addList(
       keyMetrics.map((metric) =>
         escapeSummaryText(
@@ -726,15 +722,17 @@ function appendWorkflowSummary(
     summary.addList(
       (["critical", "high", "moderate", "low", "info"] as Severity[])
         .filter((severity) => severityCounts.has(severity))
-        .map(
-          (severity) =>
-            `${qodexSeverityIcons[severity]} ${severityLabels[severity]}: ${severityCounts.get(severity)}`,
-        ),
+        .map((severity) => `${severityLabels[severity]}: ${severityCounts.get(severity)}`),
     );
 
     const detailedFindings = report.findings.slice(0, 100);
-    summary.addHeading(`${qodexReportIcons.findings} Finding details`, 3);
-    summary.addTable(createFindingTableRows(detailedFindings));
+    summary.addHeading("Finding details", 3);
+    summary.addList(
+      detailedFindings.map(
+        (finding) =>
+          `${escapeSummaryMarkdown(severityLabels[finding.severity])}: ${escapeSummaryMarkdown(finding.title)}${finding.package ? ` (${escapeSummaryMarkdown(finding.package)})` : ""}`,
+      ),
+    );
 
     const omittedCount = report.findings.length - detailedFindings.length;
     if (omittedCount > 0) {

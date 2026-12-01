@@ -91,8 +91,6 @@ jobs:
       - name: Scan dependencies
         if: inputs.operation == 'scan' || inputs.operation == 'full'
         uses: ./.qodex/packages/action
-        env:
-          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}
         with:
           mode: scan
           working-directory: ${{ inputs.working_directory }}
@@ -102,8 +100,6 @@ jobs:
       - name: Analyze dependency risk
         if: inputs.operation == 'risk' || inputs.operation == 'full'
         uses: ./.qodex/packages/action
-        env:
-          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}
         with:
           mode: risk
           working-directory: ${{ inputs.working_directory }}

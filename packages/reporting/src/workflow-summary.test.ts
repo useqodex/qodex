@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderWorkflowRunSummary } from "./workflow-summary.js";
 
 describe("workflow run summary", () => {
-  it("renders a wide native table with Qodex icons and escapes cell delimiters", () => {
+  it("renders plain Markdown and escapes HTML and line breaks", () => {
     const summary = renderWorkflowRunSummary({
       workflow: "Qodex | CI",
       job: "Validate",
@@ -14,15 +14,14 @@ describe("workflow run summary", () => {
     });
 
     expect(summary).toContain("Qodex &#124; CI");
-    expect(summary).toContain("| --- | --- | --- | --- | --- | --- | --- |");
+    expect(summary).toContain("- **Result**: Passed");
     expect(summary).toContain("12345678");
-    expect(summary).toContain(
-      "https://raw.githubusercontent.com/useqodex/qodex/main/.github/assets/qodex/check.svg",
-    );
+    expect(summary).not.toContain("| --- |");
+    expect(summary).not.toContain("<img");
     expect(summary).toContain("[Open run](https://github.com/useqodex/qodex/actions/runs/42)");
   });
 
-  it("renders failure and cancellation states with their corresponding icons", () => {
+  it("renders failure and cancellation states as text", () => {
     const failed = renderWorkflowRunSummary({
       workflow: "Qodex / CI",
       job: "Validate",
@@ -42,9 +41,9 @@ describe("workflow run summary", () => {
       runUrl: "https://github.com/useqodex/qodex/actions/runs/42",
     });
 
-    expect(failed).toContain("circle-x.svg");
-    expect(failed).toContain("Failed");
-    expect(cancelled).toContain("git-branch-minus.svg");
-    expect(cancelled).toContain("Cancelled");
+    expect(failed).toContain("- **Result**: Failed");
+    expect(cancelled).toContain("- **Result**: Cancelled");
+    expect(failed).not.toContain("<img");
+    expect(cancelled).not.toContain("<img");
   });
 });

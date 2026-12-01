@@ -27,8 +27,6 @@ jobs:
     name: Generate a targeted dry-run repair plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout

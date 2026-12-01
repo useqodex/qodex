@@ -1,5 +1,3 @@
-import { qodexProvidedIcons, qodexStatusIcons } from "./qodex-icons.js";
-
 interface VitestAssertion {
   fullName: string;
   status: string;
@@ -121,30 +119,6 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function renderTable(headers: string[], rows: string[][]): string {
-  const renderRow = (values: string[], tag: "th" | "td") =>
-    `<tr>${values.map((value) => `<${tag}>${value}</${tag}>`).join("")}</tr>`;
-  return `<table><thead>${renderRow(headers, "th")}</thead><tbody>${rows
-    .map((row) => renderRow(row, "td"))
-    .join("")}</tbody></table>`;
-}
-
-function statusIcon(status: string): string {
-  switch (status) {
-    case "passed":
-      return qodexStatusIcons.passed;
-    case "failed":
-      return qodexStatusIcons.failed;
-    case "skipped":
-    case "todo":
-      return qodexStatusIcons.skipped;
-    case "pending":
-      return qodexStatusIcons["passed-with-warnings"];
-    default:
-      return qodexStatusIcons["not-applicable"];
-  }
-}
-
 export function createVitestSummary(input: readonly unknown[]): VitestSummaryResult {
   if (input.length === 0) {
     throw new Error("No Vitest JSON reports were found");
@@ -198,64 +172,38 @@ export function createVitestSummary(input: readonly unknown[]): VitestSummaryRes
     throw new Error("Vitest reports did not contain any tests");
   }
   const hasFailures = totals.failed > 0 || totals.failedSuites > 0;
-  const overallStatus = hasFailures ? qodexStatusIcons.failed : qodexStatusIcons.passed;
   const resultLabel = hasFailures ? "Failed" : "Passed";
-  const summaryTable = renderTable(
-    [
-      "Result",
-      "Total",
-      "Passed",
-      "Failed",
-      "Skipped",
-      "Pending",
-      "Other",
-      `${qodexProvidedIcons["clock-4"]} Duration`,
-    ],
-    [
-      [
-        `${overallStatus} ${resultLabel}`,
-        String(totals.total),
-        String(totals.passed),
-        String(totals.failed),
-        String(skipped),
-        String(totals.pending),
-        String(other),
-        `${(duration / 1000).toFixed(2)} s`,
-      ],
-    ],
-  );
-  const testRows = rows.map((row) => [
-    `${statusIcon(row.status)} ${escapeHtml(row.status)}`,
-    escapeHtml(row.name),
-    escapeHtml(row.file),
-    escapeHtml(row.duration),
-  ]);
-  const testTable = renderTable(["Status", "Test", "File", "Duration"], testRows);
   const failedRows = rows
     .filter((row) => row.status === "failed")
-    .map((row) => [
-      escapeHtml(row.name),
-      escapeHtml(row.file),
-      `<pre>${escapeHtml(row.failure || "No failure output")}</pre>`,
-    ]);
-  const failedTable =
-    failedRows.length > 0
-      ? `\n\n## Failed tests\n\n${renderTable(["Test", "File", "Failure details"], failedRows)}`
-      : "";
+    .map(
+      (row) =>
+        `- **${escapeHtml(row.name)}** (\`${escapeHtml(row.file)}\`)\n\n  <pre>${escapeHtml(row.failure || "No failure output")}</pre>`,
+    );
+  const failedTests =
+    failedRows.length > 0 ? `\n\n## Failed tests\n\n${failedRows.join("\n\n")}` : "";
+  const testCases = rows.map(
+    (row) =>
+      `- **${escapeHtml(row.status)}**: ${escapeHtml(row.name)} (\`${escapeHtml(row.file)}\`, ${escapeHtml(row.duration)})`,
+  );
 
   const markdown = [
-    `# ${qodexProvidedIcons["flask-conical"]} Qodex / Tests`,
+    "# Qodex / Tests",
     "",
     "## Summary",
     "",
-    summaryTable,
+    `- **Result**: ${resultLabel}`,
+    `- **Total**: ${totals.total}`,
+    `- **Passed**: ${totals.passed}`,
+    `- **Failed**: ${totals.failed}`,
+    `- **Skipped**: ${skipped}`,
+    `- **Pending**: ${totals.pending}`,
+    `- **Other**: ${other}`,
+    `- **Duration**: ${(duration / 1000).toFixed(2)} s`,
     "",
-    `<details><summary>${qodexProvidedIcons["flask-conical"]} Test cases (${totals.total})</summary>`,
+    `## Test cases (${totals.total})`,
     "",
-    testTable,
-    "",
-    "</details>",
-    failedTable,
+    ...testCases,
+    failedTests,
   ].join("\n");
 
   return {

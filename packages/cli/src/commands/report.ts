@@ -343,13 +343,13 @@ function renderReportMarkdown(data: ReportInput, options: ReportOptions): string
     lines.push(`  - Minor: ${data.updatePlan.summary.minor}`);
     lines.push(`  - Major: ${data.updatePlan.summary.major}`);
     lines.push(``);
-    lines.push(`| Package | Current | Target | Type | Breaking Changes |`);
-    lines.push(`|---------|---------|--------|------|------------------|`);
     for (const update of data.updatePlan.updates) {
       const breaking = update.breakingChanges.length > 0 ? "YES" : "NO";
       lines.push(
-        `| ${update.packageName} | ${update.currentVersion} | ${update.targetVersion} | ${update.updateType} | ${breaking} |`,
+        `- **${update.packageName}**: ${update.currentVersion} -> ${update.targetVersion}`,
       );
+      lines.push(`  - Type: ${update.updateType}`);
+      lines.push(`  - Breaking changes: ${breaking}`);
     }
     lines.push(``);
   }

@@ -46,22 +46,6 @@ export const severityLabels: Record<Severity, string> = {
   info: "Informational",
 } as const;
 
-export const severityIcons: Record<Severity, string> = {
-  critical: "❌",
-  high: "❌",
-  moderate: "⚠️",
-  low: "⚠️",
-  info: "❓",
-} as const;
-
-export const severityBadges: Record<Severity, string> = {
-  critical: "`❌ Critical`",
-  high: "`❌ High`",
-  moderate: "`⚠️ Moderate`",
-  low: "`⚠️ Low`",
-  info: "`❓ Info`",
-} as const;
-
 export const statusLabels: Record<Status, string> = {
   passed: "Passed",
   "passed-with-warnings": "Passed with Warnings",
@@ -70,16 +54,6 @@ export const statusLabels: Record<Status, string> = {
   partial: "Partial Results",
   skipped: "Skipped",
   "not-applicable": "Not Applicable",
-} as const;
-
-export const statusIcons: Record<Status, string> = {
-  passed: "✅",
-  "passed-with-warnings": "⚠️",
-  failed: "❌",
-  cancelled: "⏭️",
-  partial: "⚠️",
-  skipped: "⏭️",
-  "not-applicable": "❓",
 } as const;
 
 // ============================================================================
@@ -116,21 +90,6 @@ export const categoryLabels: Record<FindingCategory, string> = {
   style: "Style",
 } as const;
 
-export const categoryIcons: Record<FindingCategory, string> = {
-  vulnerability: "🔓",
-  dependency: "📦",
-  manifest: "📋",
-  lockfile: "🔒",
-  compatibility: "🔄",
-  security: "🛡️",
-  regression: "📉",
-  policy: "📜",
-  update: "⬆️",
-  configuration: "⚙️",
-  performance: "⚡",
-  style: "🎨",
-} as const;
-
 // ============================================================================
 // UPDATE TYPE VOCABULARY (Renovate-aligned)
 // ============================================================================
@@ -145,26 +104,6 @@ export const updateTypeLabels: Record<UpdateType, string> = {
   pin: "Pin",
   digest: "Digest",
   compatible: "Compatible",
-} as const;
-
-export const updateTypeIcons: Record<UpdateType, string> = {
-  major: "🔴",
-  minor: "🟡",
-  patch: "🟢",
-  security: "🔒",
-  pin: "📌",
-  digest: "🔐",
-  compatible: "✅",
-} as const;
-
-export const updateTypeBadges: Record<UpdateType, string> = {
-  major: "`🔴 Major`",
-  minor: "`🟡 Minor`",
-  patch: "`🟢 Patch`",
-  security: "`🔒 Security`",
-  pin: "`📌 Pin`",
-  digest: "`🔐 Digest`",
-  compatible: "`✅ Compatible`",
 } as const;
 
 // ============================================================================
@@ -188,16 +127,6 @@ export const dependencyTypeLabels: Record<DependencyType, string> = {
   bundled: "Bundled",
   workspace: "Workspace",
   unknown: "Unknown",
-} as const;
-
-export const dependencyTypeBadges: Record<DependencyType, string> = {
-  production: "`prod`",
-  development: "`dev`",
-  optional: "`optional`",
-  peer: "`peer`",
-  bundled: "`bundled`",
-  workspace: "`workspace`",
-  unknown: "`?`",
 } as const;
 
 // ============================================================================
@@ -424,7 +353,6 @@ export interface DashboardHeader {
 export interface DashboardSection {
   id: string;
   title: string;
-  icon: string;
   condition: "always" | "conditional";
   emptyMessage?: string | undefined;
   items: DashboardItem[];

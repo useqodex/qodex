@@ -480,13 +480,13 @@ export function buildUpdateReport(data: UpdateReportData): Report {
       sections.push({
         heading: "Execution Result",
         level: 3,
-        content: `✅ Update execution completed successfully. ${execution.appliedUpdates.length} updates applied.`,
+        content: `Update execution completed successfully. ${execution.appliedUpdates.length} updates applied.`,
       });
     } else {
       sections.push({
         heading: "Execution Result",
         level: 3,
-        content: `❌ Update execution failed: ${execution.error || "Unknown error"}`,
+        content: `Update execution failed: ${execution.error || "Unknown error"}`,
       });
     }
 
@@ -514,7 +514,7 @@ export function buildUpdateReport(data: UpdateReportData): Report {
       sections.push({
         heading: "",
         level: 3,
-        content: "📦 Lockfile regenerated",
+        content: "Lockfile regenerated",
       });
     }
   }
@@ -650,25 +650,31 @@ export function buildReviewReport(data: ReviewReportData): Report {
 
   if (breakingChanges.length > 0) {
     const bcRows = breakingChanges
-      .map((bc) => `| ${bc.symbol} | ${bc.filePath} | ${bc.changeType} | ${bc.severity} |`)
+      .map(
+        (bc) =>
+          `- **${bc.symbol}** — ${bc.changeType} (${bc.severity})\n  - File: \`${bc.filePath}\``,
+      )
       .join("\n");
 
     sections.push({
       heading: "Breaking Changes",
       level: 3,
-      content: `| Symbol | File | Change Type | Severity |\n|---|---|---|---:|\n${bcRows}`,
+      content: bcRows,
     });
   }
 
   if (testImpacts.length > 0) {
     const tiRows = testImpacts
-      .map((ti) => `| ${ti.testFile} | ${ti.riskLevel} | ${ti.impactedSources.join(", ")} |`)
+      .map(
+        (ti) =>
+          `- **${ti.testFile}** (${ti.riskLevel})\n  - Impacted sources: ${ti.impactedSources.join(", ") || "none"}`,
+      )
       .join("\n");
 
     sections.push({
       heading: "Test Impacts",
       level: 3,
-      content: `| Test File | Risk Level | Impacted Sources |\n|---|---:|---|\n${tiRows}`,
+      content: tiRows,
     });
   }
 
@@ -729,28 +735,29 @@ export function buildCIRegressionReport(data: CIRegressionReportData): Report {
       .slice(0, 20)
       .map(
         (fc) =>
-          `| ${fc.name} | ${fc.classification} | ${(fc.confidence * 100).toFixed(0)}% | ${fc.description} |`,
+          `- **${fc.name}** — ${fc.classification} (${(fc.confidence * 100).toFixed(0)}% confidence)\n  - ${fc.description}`,
       )
       .join("\n");
 
     sections.push({
       heading: "Failed Checks",
       level: 3,
-      content: `| Check | Classification | Confidence | Description |\n|---|---|---:|---|\n${fcRows}`,
+      content: fcRows,
     });
   }
 
   if (correlations.length > 0) {
     const corrRows = correlations
       .map(
-        (c) => `| ${c.dependencyChange} | ${c.testFailure} | ${(c.confidence * 100).toFixed(0)}% |`,
+        (c) =>
+          `- **${c.dependencyChange}** → ${c.testFailure}\n  - Confidence: ${(c.confidence * 100).toFixed(0)}%`,
       )
       .join("\n");
 
     sections.push({
       heading: "Dependency Correlations",
       level: 3,
-      content: `| Dependency Change | Test Failure | Confidence |\n|---|---|---:|\n${corrRows}`,
+      content: corrRows,
     });
   }
 
@@ -824,31 +831,31 @@ export function buildDiffReport(data: DiffReportData): Report {
   const sections: Section[] = [];
 
   if (added.length > 0) {
-    const addedRows = added.map((a) => `| ${a.name} | ${a.version} | ${a.type} |`).join("\n");
+    const addedRows = added.map((a) => `- **${a.name}** ${a.version} (${a.type})`).join("\n");
     sections.push({
       heading: "Added Dependencies",
       level: 3,
-      content: `| Package | Version | Type |\n|---|---|---|\n${addedRows}`,
+      content: addedRows,
     });
   }
 
   if (removed.length > 0) {
-    const removedRows = removed.map((r) => `| ${r.name} | ${r.version} | ${r.type} |`).join("\n");
+    const removedRows = removed.map((r) => `- **${r.name}** ${r.version} (${r.type})`).join("\n");
     sections.push({
       heading: "Removed Dependencies",
       level: 3,
-      content: `| Package | Version | Type |\n|---|---|---|\n${removedRows}`,
+      content: removedRows,
     });
   }
 
   if (changed.length > 0) {
     const changedRows = changed
-      .map((c) => `| ${c.name} | ${c.from} | ${c.to} | ${c.type} |`)
+      .map((c) => `- **${c.name}**: ${c.from} → ${c.to} (${c.type})`)
       .join("\n");
     sections.push({
       heading: "Changed Dependencies",
       level: 3,
-      content: `| Package | From | To | Type |\n|---|---|---|---|\n${changedRows}`,
+      content: changedRows,
     });
   }
 
@@ -932,13 +939,13 @@ export function buildPolicyReport(data: PolicyReportData): Report {
 
   if (violatedRules.length > 0) {
     const vrRows = violatedRules
-      .map((vr) => `| ${vr.rule} | ${vr.severity} | ${vr.package} | ${vr.message} |`)
+      .map((vr) => `- **${vr.rule}** (${vr.severity}) — ${vr.package}\n  - ${vr.message}`)
       .join("\n");
 
     sections.push({
       heading: "Violated Rules",
       level: 3,
-      content: `| Rule | Severity | Package | Message |\n|---|---:|---|---|\n${vrRows}`,
+      content: vrRows,
     });
   }
 
@@ -1210,23 +1217,26 @@ export function buildCICompareReport(data: CICompareReportData): Report {
 
   if (dependencyChanges.length > 0) {
     const depRows = dependencyChanges
-      .map((d) => `| ${d.package} | ${d.from} | ${d.to} | ${d.type} |`)
+      .map((d) => `- **${d.package}**: ${d.from} → ${d.to} (${d.type})`)
       .join("\n");
     sections.push({
       heading: "Dependency Changes",
       level: 3,
-      content: `| Package | From | To | Type |\n|---|---|---|---|\n${depRows}`,
+      content: depRows,
     });
   }
 
   if (testCorrelations.length > 0) {
     const corrRows = testCorrelations
-      .map((c) => `| ${c.test} | ${c.package} | ${(c.confidence * 100).toFixed(0)}% |`)
+      .map(
+        (c) =>
+          `- **${c.test}** — ${c.package}\n  - Confidence: ${(c.confidence * 100).toFixed(0)}%`,
+      )
       .join("\n");
     sections.push({
       heading: "Test Correlations",
       level: 3,
-      content: `| Test | Package | Confidence |\n|---|---|---:|\n${corrRows}`,
+      content: corrRows,
     });
   }
 

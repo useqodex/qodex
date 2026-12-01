@@ -18,8 +18,8 @@ and uses a `Qodex / ...` display name.
 | [`qodex-release.yml`](./qodex-release.yml)         | Manually prepared release and publication.                                                                   |
 
 The earlier scan/risk/full, bot/update, and reusable workflow files are folded
-into these categories. CTRF summaries are limited to workflows that run tests;
-other workflows publish no job summary.
+into these categories. Full CTRF GitHub reports are limited to workflows that
+run tests; other workflows publish no job summary.
 
 ## Reusable workflow
 

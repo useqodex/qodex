@@ -44,16 +44,6 @@ const statusCliColors: Record<Status, keyof typeof colors> = {
   "not-applicable": "gray",
 };
 
-const statusCliIcons: Record<Status, string> = {
-  passed: "✓",
-  "passed-with-warnings": "⚠",
-  failed: "✗",
-  cancelled: "⏹",
-  partial: "◐",
-  skipped: "⏭",
-  "not-applicable": "➖",
-};
-
 export class CLIRenderer {
   private options: Required<CLIRendererOptions>;
   private lines: string[] = [];
@@ -90,11 +80,10 @@ export class CLIRenderer {
   }
 
   private renderStatus(report: Report): void {
-    const icon = statusCliIcons[report.status] || "?";
     const color = statusCliColors[report.status] || "reset";
     const label = statusLabels[report.status] || report.status;
 
-    this.addLine(`${this.colorize(color, icon)} ${this.colorize("bold", label)}`);
+    this.addLine(this.colorize(color, label));
     this.addLine("");
   }
 
@@ -167,7 +156,7 @@ export class CLIRenderer {
     const severityLabel = severityLabels[finding.severity].toUpperCase();
 
     this.addLine(
-      `    ${this.colorize(severityColor, `▸ ${severityLabel}`)} ${this.colorize("bold", finding.title)}`,
+      `    ${this.colorize(severityColor, severityLabel)} ${this.colorize("bold", finding.title)}`,
     );
 
     if (finding.package) {
@@ -181,7 +170,7 @@ export class CLIRenderer {
       this.addLine(`      ${this.colorize("dim", "Details:")} ${finding.description}`);
     }
     if (finding.recommendation) {
-      this.addLine(`      ${this.colorize("green", "→")} ${finding.recommendation}`);
+      this.addLine(`      ${this.colorize("green", "Recommended:")} ${finding.recommendation}`);
     }
     if (finding.evidence && finding.evidence.length > 0) {
       for (const evidence of finding.evidence) {
@@ -194,7 +183,7 @@ export class CLIRenderer {
   }
 
   private renderExecutionMetadata(report: Report): void {
-    this.addLine(this.colorize("dim", "─".repeat(50)));
+    this.addLine(this.colorize("dim", "-".repeat(50)));
     this.addLine("");
     this.addLine(this.colorize("bold", "Execution Details"));
     this.addLine("");

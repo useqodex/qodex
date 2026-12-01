@@ -172,7 +172,7 @@ function formatCommentBody(finding: ReviewFinding): string {
 
   if (finding.suggestion) {
     parts.push("");
-    parts.push(`> 💡 **Suggestion:** ${finding.suggestion}`);
+    parts.push(`> **Suggestion:** ${finding.suggestion}`);
   }
 
   if (finding.ruleId) {

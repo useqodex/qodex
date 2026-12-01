@@ -59,22 +59,22 @@ export class ReleaseNoteRenderer {
     }
 
     // Categorized changes (Renovate-style order)
-    const categories: Array<{ key: keyof ReleaseNoteData; heading: string; icon: string }> = [
-      { key: "newFeatures", heading: "New Features", icon: "✨" },
-      { key: "improvements", heading: "Improvements", icon: "🔧" },
-      { key: "bugFixes", heading: "Bug Fixes", icon: "🐛" },
-      { key: "securityChanges", heading: "Security Changes", icon: "🔒" },
-      { key: "breakingChanges", heading: "Breaking Changes", icon: "⚠️" },
-      { key: "dependencies", heading: "Dependency Updates", icon: "📦" },
-      { key: "documentation", heading: "Documentation", icon: "📚" },
-      { key: "otherChanges", heading: "Other Changes", icon: "📝" },
+    const categories: Array<{ key: keyof ReleaseNoteData; heading: string }> = [
+      { key: "newFeatures", heading: "New Features" },
+      { key: "improvements", heading: "Improvements" },
+      { key: "bugFixes", heading: "Bug Fixes" },
+      { key: "securityChanges", heading: "Security Changes" },
+      { key: "breakingChanges", heading: "Breaking Changes" },
+      { key: "dependencies", heading: "Dependency Updates" },
+      { key: "documentation", heading: "Documentation" },
+      { key: "otherChanges", heading: "Other Changes" },
     ];
 
-    for (const { key, heading, icon } of categories) {
+    for (const { key, heading } of categories) {
       const changes = data[key] as ReleaseChange[];
       if (changes.length === 0) continue;
 
-      lines.push(`## ${icon} ${heading}`);
+      lines.push(`## ${heading}`);
       lines.push("");
       for (const change of changes) {
         lines.push(this.renderChange(change));
@@ -110,15 +110,16 @@ export class ReleaseNoteRenderer {
     if (this.options.includeAssets && data.assets.length > 0) {
       lines.push("## Release Assets");
       lines.push("");
-      lines.push("| Asset | Platform | Size | Checksum |");
-      lines.push("|---|---|---:|---|");
       for (const asset of data.assets) {
         const platform = asset.platform || "—";
         const size = asset.size ? this.formatBytes(asset.size) : "—";
         const checksum = asset.checksum
           ? `\`${asset.checksumAlgorithm || "sha256"}:${asset.checksum.substring(0, 16)}…\``
           : "—";
-        lines.push(`| [${asset.name}](${asset.url}) | ${platform} | ${size} | ${checksum} |`);
+        lines.push(`- [${asset.name}](${asset.url})`);
+        lines.push(`  - Platform: ${platform}`);
+        lines.push(`  - Size: ${size}`);
+        lines.push(`  - Checksum: ${checksum}`);
       }
       lines.push("");
     }
@@ -127,10 +128,8 @@ export class ReleaseNoteRenderer {
     if (this.options.includeChecksums && data.checksums && Object.keys(data.checksums).length > 0) {
       lines.push("## Checksums");
       lines.push("");
-      lines.push("| File | SHA-256 |");
-      lines.push("|---|---|");
       for (const [file, checksum] of Object.entries(data.checksums)) {
-        lines.push(`| ${file} | \`${checksum}\` |`);
+        lines.push(`- **${file}**: \`${checksum}\``);
       }
       lines.push("");
     }
@@ -217,10 +216,10 @@ export class ReleaseNoteRenderer {
 
   private formatReleaseType(type: ReleaseNoteData["releaseType"]): string {
     const types: Record<ReleaseNoteData["releaseType"], string> = {
-      major: "`🔴 Major`",
-      minor: "`🟢 Minor`",
-      patch: "`🔵 Patch`",
-      prerelease: "`🟡 Pre-release`",
+      major: "Major",
+      minor: "Minor",
+      patch: "Patch",
+      prerelease: "Pre-release",
     };
     return types[type];
   }

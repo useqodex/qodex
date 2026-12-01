@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderVitestSummary } from "./vitest-summary.js";
 
 describe("Vitest report summary", () => {
-  it("renders test metrics and cases using Qodex icons and native tables", () => {
+  it("renders test metrics and cases as plain Markdown", () => {
     const summary = renderVitestSummary([
       {
         startTime: 1000,
@@ -37,12 +37,13 @@ describe("Vitest report summary", () => {
       },
     ]);
 
-    expect(summary).toContain("<table><thead><tr>");
-    expect(summary).toContain("<img src=");
+    expect(summary).not.toContain("<table");
+    expect(summary).not.toContain("<img");
+    expect(summary).not.toContain(".github/assets/qodex");
     expect(summary).toContain("fails &lt;safely&gt;");
     expect(summary).toContain("&lt;script&gt;failure&lt;/script&gt;");
     expect(summary).toContain("Failed tests");
-    expect(summary).toContain("<td>3.00 s</td>");
+    expect(summary).toContain("**Duration**: 3.00 s");
   });
 
   it("fails explicitly when no Vitest report files are available", () => {
@@ -73,7 +74,7 @@ describe("Vitest report summary", () => {
 
     expect(summary).toContain("Test suite failed to collect");
     expect(summary).toContain("Syntax error in test file");
-    expect(summary).toContain("circle-x.svg");
+    expect(summary).not.toContain("<img");
     expect(summary).toContain("Failed tests");
   });
 });

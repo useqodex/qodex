@@ -13,7 +13,7 @@ import type {
   DependencyWarning,
   GitHubRenderContext,
 } from "./types.js";
-import { dependencyTypeBadges, severityBadges, updateTypeBadges } from "./types.js";
+import { dependencyTypeLabels, severityLabels, updateTypeLabels } from "./types.js";
 
 export interface PRUpdateRendererOptions {
   maxTableRows?: number;
@@ -43,7 +43,7 @@ export class PRUpdateRenderer {
     this.lines = [];
 
     this.renderHeader(data.header);
-    this.renderDependencyTable(data.dependencies);
+    this.renderDependencyList(data.dependencies);
     this.renderWarnings(data.warnings);
     this.renderNotes(data.notes);
     this.renderChangelogs(data.changelogs);
@@ -55,10 +55,9 @@ export class PRUpdateRenderer {
   }
 
   private renderHeader(header: DependencyUpdatePRData["header"]): void {
-    const modeIcon = header.mode === "execute" ? "🚀" : "📋";
     const modeLabel = header.mode === "execute" ? "Execution" : "Plan (Dry Run)";
 
-    this.addLine(`# ${modeIcon} Qodex Dependency Updates — ${modeLabel}`);
+    this.addLine(`# Qodex Dependency Updates — ${modeLabel}`);
     this.addLine("");
 
     const meta: string[] = [
@@ -83,7 +82,7 @@ export class PRUpdateRenderer {
     this.addLine("");
   }
 
-  private renderDependencyTable(dependencies: DependencyUpdateRow[]): void {
+  private renderDependencyList(dependencies: DependencyUpdateRow[]): void {
     if (dependencies.length === 0) {
       this.addLine("## Dependency Updates");
       this.addLine("");
@@ -95,16 +94,6 @@ export class PRUpdateRenderer {
     this.addLine("## Dependency Updates");
     this.addLine("");
 
-    // Table header
-    const headers = ["Package", "Type", "Update", "Current", "Target", "Change", "Pending"];
-
-    if (this.options.includeQodexFields) {
-      headers.push("Risk", "Compat", "Security");
-    }
-
-    this.addLine(`| ${headers.join(" | ")} |`);
-    this.addLine(`| ${headers.map(() => "---").join(" | ")} |`);
-
     const displayDeps = dependencies.slice(0, this.options.maxTableRows);
 
     for (const dep of displayDeps) {
@@ -114,55 +103,38 @@ export class PRUpdateRenderer {
 
     if (dependencies.length > this.options.maxTableRows) {
       const remaining = dependencies.length - this.options.maxTableRows;
-      this.addLine(`| *… and ${remaining} more updates* | | | | | | |`);
+      this.addLine(`- ${remaining} more updates not shown.`);
     }
 
     this.addLine("");
   }
 
   private formatDependencyRow(dep: DependencyUpdateRow): string {
-    const pkgLink = dep.package; // Could link to registry
-    const typeBadge = dependencyTypeBadges[dep.type] || `\`${dep.type}\``;
-    const updateBadge = updateTypeBadges[dep.updateType] || `\`${dep.updateType}\``;
-
-    const currentVersion = `\`${dep.currentVersion}\``;
-    const targetVersion = `\`${dep.targetVersion}\``;
-    const change = `\`${dep.change}\``;
-
-    const pendingLabel = this.formatPendingStatus(dep.pending);
-    const pendingBadge = this.getPendingBadge(dep.pending);
-
-    const cells = [
-      pkgLink,
-      typeBadge,
-      updateBadge,
-      currentVersion,
-      targetVersion,
-      change,
-      `${pendingBadge} ${pendingLabel}`,
+    const lines = [
+      `- **${dep.package}**`,
+      `  - Type: ${dependencyTypeLabels[dep.type] || dep.type}`,
+      `  - Update: ${updateTypeLabels[dep.updateType] || dep.updateType}`,
+      `  - Version: \`${dep.currentVersion}\` -> \`${dep.targetVersion}\``,
+      `  - Change: \`${dep.change}\``,
     ];
+    const pendingLabel = this.formatPendingStatus(dep.pending);
+    lines.push(`  - Status: ${pendingLabel}`);
 
     if (this.options.includeQodexFields && dep.qodex) {
-      const riskBadge = dep.qodex.riskAssessment
-        ? severityBadges[dep.qodex.riskAssessment.level]
-        : "`—`";
-      const compatBadge = dep.qodex.compatibility
-        ? dep.qodex.compatibility.status === "compatible"
-          ? "`✅ Compatible`"
-          : dep.qodex.compatibility.status === "breaking"
-            ? "`⚠️ Breaking`"
-            : "`❓ Unknown`"
-        : "`—`";
-      const securityBadge = dep.qodex.securityStatus
-        ? dep.qodex.securityStatus.vulnerable
-          ? "`🔓 Vulnerable`"
-          : "`🔒 Secure`"
-        : "`—`";
-
-      cells.push(riskBadge, compatBadge, securityBadge);
+      if (dep.qodex.riskAssessment) {
+        lines.push(`  - Risk: ${severityLabels[dep.qodex.riskAssessment.level]}`);
+      }
+      if (dep.qodex.compatibility) {
+        lines.push(`  - Compatibility: ${dep.qodex.compatibility.status}`);
+      }
+      if (dep.qodex.securityStatus) {
+        lines.push(
+          `  - Security: ${dep.qodex.securityStatus.vulnerable ? "Vulnerable" : "Secure"}`,
+        );
+      }
     }
 
-    return `| ${cells.join(" | ")} |`;
+    return lines.join("\n");
   }
 
   private formatPendingStatus(status: DependencyPendingStatus): string {
@@ -180,30 +152,14 @@ export class PRUpdateRenderer {
     return labels[status] || status;
   }
 
-  private getPendingBadge(status: DependencyPendingStatus): string {
-    const badges: Record<DependencyPendingStatus, string> = {
-      "awaiting-approval": "⏳",
-      scheduled: "📅",
-      "rate-limited": "🚦",
-      "group-size-not-met": "👥",
-      errored: "❌",
-      "pr-creation-approval": "✋",
-      "pending-checks": "⏳",
-      "pending-automerge": "🤖",
-      ready: "✅",
-    };
-    return badges[status] || "❓";
-  }
-
   private renderWarnings(warnings: DependencyWarning[]): void {
     if (warnings.length === 0) return;
 
-    this.addLine("## ⚠️ Warnings");
+    this.addLine("## Warnings");
     this.addLine("");
 
     for (const warning of warnings) {
-      const icon = this.getWarningIcon(warning.type);
-      this.addLine(`> **${icon} ${warning.title}**`);
+      this.addLine(`> **${warning.title}**`);
       this.addLine(">");
       this.addLine(`> ${warning.description}`);
 
@@ -226,26 +182,14 @@ export class PRUpdateRenderer {
     this.addLine("");
   }
 
-  private getWarningIcon(type: DependencyWarning["type"]): string {
-    const icons: Record<DependencyWarning["type"], string> = {
-      deprecation: "📦",
-      abandonment: "🪦",
-      vulnerability: "🔓",
-      "config-migration": "🔧",
-      other: "⚠️",
-    };
-    return icons[type] || "⚠️";
-  }
-
   private renderNotes(notes: DependencyNote[]): void {
     if (notes.length === 0) return;
 
-    this.addLine("## ℹ️ Notes");
+    this.addLine("## Notes");
     this.addLine("");
 
     for (const note of notes) {
-      const icon = this.getNoteIcon(note.type);
-      this.addLine(`> **${icon} ${note.title}**`);
+      this.addLine(`> **${note.title}**`);
       this.addLine(">");
       this.addLine(`> ${note.description}`);
       this.addLine("");
@@ -255,21 +199,10 @@ export class PRUpdateRenderer {
     this.addLine("");
   }
 
-  private getNoteIcon(type: DependencyNote["type"]): string {
-    const icons: Record<DependencyNote["type"], string> = {
-      configuration: "⚙️",
-      scheduling: "📅",
-      grouping: "👥",
-      approval: "✋",
-      other: "ℹ️",
-    };
-    return icons[type] || "ℹ️";
-  }
-
   private renderChangelogs(changelogs: DependencyChangelog[]): void {
     if (changelogs.length === 0) return;
 
-    this.addLine("## 📋 Changelogs");
+    this.addLine("## Changelogs");
     this.addLine("");
 
     for (const changelog of changelogs) {
@@ -282,8 +215,7 @@ export class PRUpdateRenderer {
       this.addLine("");
 
       for (const entry of changelog.changes) {
-        const typeIcon = this.getChangelogTypeIcon(entry.type);
-        this.addLine(`### ${typeIcon} ${entry.version}${entry.date ? ` (${entry.date})` : ""}`);
+        this.addLine(`### ${entry.version}${entry.date ? ` (${entry.date})` : ""} — ${entry.type}`);
         this.addLine("");
 
         for (const change of entry.changes) {
@@ -305,29 +237,15 @@ export class PRUpdateRenderer {
     this.addLine("");
   }
 
-  private getChangelogTypeIcon(type: string): string {
-    const icons: Record<string, string> = {
-      feature: "✨",
-      fix: "🐛",
-      breaking: "⚠️",
-      security: "🔒",
-      docs: "📚",
-      other: "📝",
-    };
-    return icons[type] || "📝";
-  }
-
   private renderConfiguration(config: DependencyConfiguration): void {
-    this.addLine("## ⚙️ Configuration");
+    this.addLine("## Configuration");
     this.addLine("");
 
     if (config.updateRules.length > 0) {
       this.addLine("### Update Rules");
       this.addLine("");
-      this.addLine("| Pattern | Rule | Value |");
-      this.addLine("|---|---|---|");
       for (const rule of config.updateRules) {
-        this.addLine(`| \`${rule.pattern}\` | \`${rule.rule}\` | \`${rule.value}\` |`);
+        this.addLine(`- \`${rule.pattern}\`: \`${rule.rule}\` = \`${rule.value}\``);
       }
       this.addLine("");
     }
@@ -335,10 +253,8 @@ export class PRUpdateRenderer {
     if (config.groupRules.length > 0) {
       this.addLine("### Group Rules");
       this.addLine("");
-      this.addLine("| Group | Pattern | Min Size |");
-      this.addLine("|---|---|---:|");
       for (const rule of config.groupRules) {
-        this.addLine(`| ${rule.name} | \`${rule.pattern}\` | ${rule.minSize ?? "—"} |`);
+        this.addLine(`- **${rule.name}**: \`${rule.pattern}\` (minimum ${rule.minSize ?? "—"})`);
       }
       this.addLine("");
     }
@@ -353,11 +269,9 @@ export class PRUpdateRenderer {
     if (config.approvalRules.length > 0) {
       this.addLine("### Approval Rules");
       this.addLine("");
-      this.addLine("| Pattern | Approval Required | Reason |");
-      this.addLine("|---|---:|---|");
       for (const rule of config.approvalRules) {
         this.addLine(
-          `| \`${rule.pattern}\` | ${rule.required ? "Yes" : "No"} | ${rule.reason ?? "—"} |`,
+          `- \`${rule.pattern}\`: ${rule.required ? "Approval required" : "Approval not required"}${rule.reason ? ` — ${rule.reason}` : ""}`,
         );
       }
       this.addLine("");
@@ -371,7 +285,7 @@ export class PRUpdateRenderer {
     const enabledControls = controls.filter((c) => c.enabled);
     if (enabledControls.length === 0) return;
 
-    this.addLine("## 🎮 Controls");
+    this.addLine("## Controls");
     this.addLine("");
 
     this.addLine(
@@ -395,7 +309,7 @@ export class PRUpdateRenderer {
   }
 
   private renderFooter(footer: DependencyFooter): void {
-    this.addLine("## 🔗 Links");
+    this.addLine("## Links");
     this.addLine("");
 
     for (const link of footer.links) {

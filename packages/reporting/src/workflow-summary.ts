@@ -1,5 +1,3 @@
-import { qodexProvidedIcons, qodexStatusIcons } from "./qodex-icons.js";
-
 export type WorkflowRunStatus = "success" | "failure" | "cancelled" | "unknown";
 
 export interface WorkflowRunSummaryInput {
@@ -17,13 +15,6 @@ const statusLabels: Record<WorkflowRunStatus, string> = {
   failure: "Failed",
   cancelled: "Cancelled",
   unknown: "Unknown",
-};
-
-const statusIcons: Record<WorkflowRunStatus, string> = {
-  success: qodexStatusIcons.passed,
-  failure: qodexStatusIcons.failed,
-  cancelled: qodexStatusIcons.cancelled,
-  unknown: qodexStatusIcons["not-applicable"],
 };
 
 function escapeTableCell(value: string): string {
@@ -45,10 +36,13 @@ export function renderWorkflowRunSummary(input: WorkflowRunSummaryInput): string
   const result = statusLabels[input.status];
 
   return [
-    `## ${statusIcons[input.status]} ${workflow}`,
+    `## ${workflow}`,
     "",
-    `| ${qodexProvidedIcons.check} Result | ${qodexProvidedIcons.code} Workflow | Job | Event | ${qodexProvidedIcons["git-branch"]} Ref | ${qodexProvidedIcons["git-commit-horizontal"]} Commit | ${qodexProvidedIcons.link} Run |`,
-    "| --- | --- | --- | --- | --- | --- | --- |",
-    `| ${statusIcons[input.status]} ${result} | ${workflow} | ${job} | ${event} | \`${ref}\` | \`${commit}\` | [Open run](${runUrl}) |`,
+    `- **Result**: ${result}`,
+    `- **Job**: ${job}`,
+    `- **Event**: ${event}`,
+    `- **Ref**: \`${ref}\``,
+    `- **Commit**: \`${commit}\``,
+    `- **Run**: [Open run](${runUrl})`,
   ].join("\n");
 }

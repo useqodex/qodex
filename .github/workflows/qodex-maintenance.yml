@@ -19,8 +19,6 @@ jobs:
     name: Test cooldown, grouping, and update planning
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
         id: checkout
@@ -64,7 +62,7 @@ jobs:
                 }
               }
             }
-          summary-report: true
+          github-report: true
           summary: false
           annotate: false
           exit-on-no-files: true
@@ -72,7 +70,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish Qodex test summary
+      - name: Publish CTRF test report
         if: always() && steps.ctrf-report.outputs.summary != ''
         run: npm exec -- tsx .github/scripts/publish-test-summary.ts
         env:

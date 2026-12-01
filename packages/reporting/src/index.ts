@@ -114,14 +114,6 @@ export {
   type PRUpdateRendererOptions,
   renderPRUpdate,
 } from "./pr-update.js";
-export {
-  createFindingTableRows,
-  qodexProvidedIcons,
-  qodexReportIcons,
-  qodexSeverityIcons,
-  qodexStatusIcons,
-  renderFindingTableHtml,
-} from "./qodex-icons.js";
 // Release Notes renderer
 export {
   categorizeChanges,
