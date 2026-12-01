@@ -60,6 +60,8 @@ jobs:
           exit-on-no-files: true
           exit-on-empty: true
           exit-on-fail: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build packages
         run: npm run build
