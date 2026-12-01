@@ -19,8 +19,11 @@ jobs:
     name: Test cooldown, grouping, and update planning
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Set up Node.js
@@ -36,7 +39,19 @@ jobs:
         run: npm run build
 
       - name: Test update strategy and planner
-        run: npm run test --workspace=@qodex/updates
+        id: test_updates
+        run: npm run test --workspace=@qodex/updates -- --reporter=default --reporter=json --outputFile=test-results/results.json
 
       - name: Test bot detector and cooldown behavior
-        run: npm run test --workspace=@qodex/bot
+        id: test_bot
+        run: npm run test --workspace=@qodex/bot -- --reporter=default --reporter=json --outputFile=test-results/results.json
+
+      - name: Publish Qodex test summary
+        if: always() && steps.test_updates.outcome != 'skipped'
+        run: npm exec -- tsx .github/scripts/publish-test-summary.ts
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

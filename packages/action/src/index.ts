@@ -25,19 +25,20 @@ import {
   buildScanReport,
   buildUpdateReport,
   type CheckAnnotation,
-  categoryLabels,
+  createFindingTableRows,
   type GitHubRenderContext,
   getCheckConclusion,
   getCommentMarker,
+  qodexReportIcons,
+  qodexSeverityIcons,
+  qodexStatusIcons,
   type Report,
   type RiskReportData,
   renderCheckRunOutput,
   renderPRComment,
   type ScanReportData,
   type Severity,
-  severityIcons,
   severityLabels,
-  statusIcons,
   statusLabels,
   type UpdateReportData,
 } from "@qodex/reporting";
@@ -690,23 +691,13 @@ function renderSummaryDetails(content: string): string {
   return items.length > 0 ? `\n\n${items.join("\n")}\n\n` : "";
 }
 
-function formatSummaryFinding(finding: Report["findings"][number]): string {
-  const severity = severityLabels[finding.severity] ?? finding.severity;
-  const category = categoryLabels[finding.category] ?? finding.category;
-  const title = finding.package ? `${finding.package}: ${finding.title}` : finding.title;
-  const detail = finding.description ? ` — ${finding.description}` : "";
-  const recommendation = finding.recommendation ? ` Recommendation: ${finding.recommendation}` : "";
-  const text = `${severityIcons[finding.severity] ?? ""} ${severity} · ${category} · ${title}${detail}${recommendation}`;
-  return escapeSummaryText(text.slice(0, 1000));
-}
-
 function appendWorkflowSummary(
   report: Report,
   context: GitHubRenderContext,
   checkRunUrl?: string,
 ): void {
   const summary = core.summary;
-  const status = `${statusIcons[report.status] ?? ""} ${statusLabels[report.status] ?? report.status}`;
+  const status = `${qodexStatusIcons[report.status]} <strong>${escapeSummaryText(statusLabels[report.status] ?? report.status)}</strong>`;
 
   summary.addHeading(escapeSummaryText(report.title), 1);
   if (report.subtitle) summary.addQuote(escapeSummaryText(report.subtitle));
@@ -714,7 +705,7 @@ function appendWorkflowSummary(
 
   const keyMetrics = report.summary.slice(0, 4);
   if (keyMetrics.length > 0) {
-    summary.addHeading("Key results", 2);
+    summary.addHeading(`${qodexReportIcons.analysis} Key results`, 2);
     summary.addList(
       keyMetrics.map((metric) =>
         escapeSummaryText(
@@ -737,15 +728,13 @@ function appendWorkflowSummary(
         .filter((severity) => severityCounts.has(severity))
         .map(
           (severity) =>
-            `${severityIcons[severity]} ${severityLabels[severity]}: ${severityCounts.get(severity)}`,
+            `${qodexSeverityIcons[severity]} ${severityLabels[severity]}: ${severityCounts.get(severity)}`,
         ),
     );
 
     const detailedFindings = report.findings.slice(0, 100);
-    summary.addDetails(
-      "Finding details",
-      renderSummaryDetails(detailedFindings.map(formatSummaryFinding).join("\n")),
-    );
+    summary.addHeading(`${qodexReportIcons.findings} Finding details`, 3);
+    summary.addTable(createFindingTableRows(detailedFindings));
 
     const omittedCount = report.findings.length - detailedFindings.length;
     if (omittedCount > 0) {

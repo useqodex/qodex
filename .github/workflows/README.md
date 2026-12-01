@@ -6,7 +6,7 @@ and uses a `Qodex / ...` display name.
 
 | Workflow                                           | Responsibilities                                                                                             |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [`qodex-ci.yml`](./qodex-ci.yml)                   | Lint, type checks, CTRF test report without its attribution footer, build, and source policy.                |
+| [`qodex-ci.yml`](./qodex-ci.yml)                   | Lint, type checks, locally rendered Qodex test report, build, and source policy.                             |
 | [`qodex-analysis.yml`](./qodex-analysis.yml)       | Dependency scan, risk assessment, graph report, PR review, and report artifacts.                             |
 | [`qodex-updates.yml`](./qodex-updates.yml)         | Registry-backed dry-run plans and an explicitly requested bot dry run. No automatic mutation or PR creation. |
 | [`qodex-reusable.yml`](./qodex-reusable.yml)       | Reusable scan, risk, update-plan, review, and full-pipeline entry point.                                     |
@@ -20,6 +20,10 @@ and uses a `Qodex / ...` display name.
 The earlier scan/risk/full, bot/update, and reusable workflow files are folded
 into these categories. Graph reports and job summaries replace placeholder
 dashboard output; ownership remains in `CODEOWNERS`.
+
+Every workflow job appends a Qodex-branded summary with a wide native table.
+Test results and dependency-license reviews are rendered by local Qodex scripts,
+without CTRF or Dependency Review third-party reporting actions.
 
 ## Reusable workflow
 

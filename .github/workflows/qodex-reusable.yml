@@ -51,11 +51,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out caller repository
+        id: checkout_caller
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
 
       - name: Check out Qodex source
+        id: checkout_qodex
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           repository: useqodex/qodex
@@ -89,6 +91,8 @@ jobs:
       - name: Scan dependencies
         if: inputs.operation == 'scan' || inputs.operation == 'full'
         uses: ./.qodex/packages/action
+        env:
+          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}
         with:
           mode: scan
           working-directory: ${{ inputs.working_directory }}
@@ -97,6 +101,8 @@ jobs:
       - name: Analyze dependency risk
         if: inputs.operation == 'risk' || inputs.operation == 'full'
         uses: ./.qodex/packages/action
+        env:
+          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}
         with:
           mode: risk
           working-directory: ${{ inputs.working_directory }}
@@ -124,3 +130,11 @@ jobs:
             exit 1
           fi
           node "$QODEX_CLI" review --base "$BASE_SHA" --head "$HEAD_SHA" --format json
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout_qodex.outcome == 'success'
+        working-directory: .qodex
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}
+          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}

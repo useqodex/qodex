@@ -32,8 +32,11 @@ jobs:
     name: Generate registry-backed update plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
@@ -71,3 +74,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
           GITHUB_REPOSITORY_NAME: ${{ github.event.repository.name }}
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

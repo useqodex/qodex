@@ -1,14 +1,9 @@
 // PR Comment Renderer for Qodex
 // Implements Graphite-inspired review experience with overview, walkthrough, findings, recommendations
 
-import type { Finding, PRCommentRendererOptions, Report, Severity, Status } from "./types.js";
-import {
-  categoryLabels,
-  severityIcons,
-  severityLabels,
-  statusIcons,
-  statusLabels,
-} from "./types.js";
+import { qodexReportIcons, qodexSeverityIcons, qodexStatusIcons } from "./qodex-icons.js";
+import type { Finding, PRCommentRendererOptions, Report, Severity } from "./types.js";
+import { categoryLabels, severityLabels, statusLabels } from "./types.js";
 
 export class PRCommentRenderer {
   private options: Required<PRCommentRendererOptions>;
@@ -45,11 +40,12 @@ export class PRCommentRenderer {
   }
 
   private renderHeader(report: Report): void {
-    const icon = statusIcons[report.status] || "";
+    const icon = qodexStatusIcons[report.status];
     const label = statusLabels[report.status] || report.status;
-    const badge = this.getStatusBadge(report.status);
 
-    this.addLine(`# ${badge} ${icon} Qodex ${this.getReportType(report.title)} — ${label}`);
+    this.addLine(
+      `# ${icon} ${qodexReportIcons.pullRequest} Qodex ${this.getReportType(report.title)} — ${label}`,
+    );
     if (report.subtitle) {
       this.addLine(`> ${report.subtitle}`);
       this.addLine("");
@@ -65,19 +61,6 @@ export class PRCommentRenderer {
     if (title.includes("CI Regression")) return "CI Regression Analysis";
     if (title.includes("Policy Evaluation")) return "Policy Evaluation";
     return "Analysis";
-  }
-
-  private getStatusBadge(status: Status): string {
-    const badges: Record<Status, string> = {
-      passed: "`✅ Passed`",
-      "passed-with-warnings": "`⚠️ Passed with Warnings`",
-      failed: "`❌ Failed`",
-      cancelled: "`⏹️ Cancelled`",
-      partial: "`🔶 Partial Results`",
-      skipped: "`⏭️ Skipped`",
-      "not-applicable": "`➖ Not Applicable`",
-    };
-    return badges[status] || `\`${status}\``;
   }
 
   private renderOverview(report: Report): void {
@@ -98,13 +81,13 @@ export class PRCommentRenderer {
       const severitySummary = Object.entries(bySeverity)
         .map(
           ([severity, findings]) =>
-            `${severityIcons[severity as Severity] || ""} **${severityLabels[severity as Severity] || severity}**: ${findings.length}`,
+            `${qodexSeverityIcons[severity as Severity]} **${severityLabels[severity as Severity] || severity}**: ${findings.length}`,
         )
         .join("  |  ");
       this.addLine(severitySummary);
       this.addLine("");
     } else {
-      this.addLine("✅ No findings detected.");
+      this.addLine(`${qodexStatusIcons.passed} No findings detected.`);
       this.addLine("");
     }
   }
@@ -140,7 +123,7 @@ export class PRCommentRenderer {
   private renderFindings(report: Report): void {
     if (report.findings.length === 0) return;
 
-    this.addLine("## Findings");
+    this.addLine(`## ${qodexReportIcons.findings} Findings`);
     this.addLine("");
 
     const grouped = this.groupFindingsBySeverity(report.findings);
@@ -152,7 +135,7 @@ export class PRCommentRenderer {
       if (!findings || findings.length === 0) continue;
       if (displayed >= maxFindings) break;
 
-      this.addLine(`### ${severityIcons[severity]} ${severityLabels[severity]}`);
+      this.addLine(`### ${qodexSeverityIcons[severity]} ${severityLabels[severity]}`);
       this.addLine("");
 
       for (const finding of findings.slice(0, maxFindings - displayed)) {
@@ -266,13 +249,13 @@ export class PRCommentRenderer {
 
     if (actionableFindings.length === 0) return;
 
-    this.addLine("## Recommended Actions");
+    this.addLine(`## ${qodexReportIcons.settings} Recommended Actions`);
     this.addLine("");
 
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const severityIcon = severityIcons[f.severity] || "";
+      const severityIcon = qodexSeverityIcons[f.severity];
       this.addLine(
         `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
       );
@@ -291,18 +274,20 @@ export class PRCommentRenderer {
 
     if (criticalCount > 0) {
       this.addLine(
-        `❌ **Changes Requested** — ${criticalCount} critical finding${criticalCount > 1 ? "s" : ""} must be resolved before merging.`,
+        `${qodexStatusIcons.failed} **Changes Requested** — ${criticalCount} critical finding${criticalCount > 1 ? "s" : ""} must be resolved before merging.`,
       );
     } else if (highCount > 0) {
       this.addLine(
-        `⚠️ **Investigation Needed** — ${highCount} high-severity finding${highCount > 1 ? "s" : ""} require attention.`,
+        `${qodexStatusIcons["passed-with-warnings"]} **Investigation Needed** — ${highCount} high-severity finding${highCount > 1 ? "s" : ""} require attention.`,
       );
     } else if (totalFindings > 0) {
       this.addLine(
-        `ℹ️ **Review Complete** — ${totalFindings} finding${totalFindings > 1 ? "s" : ""} identified. No blocking issues.`,
+        `${qodexStatusIcons["not-applicable"]} **Review Complete** — ${totalFindings} finding${totalFindings > 1 ? "s" : ""} identified. No blocking issues.`,
       );
     } else {
-      this.addLine("✅ **Approved** — No findings detected. Safe to merge.");
+      this.addLine(
+        `${qodexStatusIcons.passed} **Approved** — No findings detected. Safe to merge.`,
+      );
     }
     this.addLine("");
   }

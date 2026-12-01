@@ -1,23 +1,20 @@
 // GitHub Job Summary Renderer for Qodex
 // Implements Renovate-quality content organization with Graphite-inspired presentation
 
+import {
+  qodexReportIcons,
+  qodexSeverityIcons,
+  qodexStatusIcons,
+  renderFindingTableHtml,
+} from "./qodex-icons.js";
 import type {
   Finding,
   FindingCategory,
   GitHubSummaryRendererOptions,
   Report,
   Section,
-  Status,
 } from "./types.js";
-import {
-  categoryIcons,
-  categoryLabels,
-  severityBadges,
-  severityIcons,
-  severityLabels,
-  statusIcons,
-  statusLabels,
-} from "./types.js";
+import { categoryLabels, severityLabels, statusLabels } from "./types.js";
 
 export class GitHubSummaryRenderer {
   private options: Required<GitHubSummaryRendererOptions>;
@@ -61,16 +58,22 @@ export class GitHubSummaryRenderer {
     // Metadata badges
     const meta: string[] = [];
     if (this.options.githubContext?.repository) {
-      meta.push(`**Repository:** \`${this.options.githubContext.repository}\``);
+      meta.push(
+        `${qodexReportIcons.branch} **Repository:** \`${this.options.githubContext.repository}\``,
+      );
     }
     if (this.options.githubContext?.workflowRun) {
-      meta.push(`**Workflow Run:** ${this.options.githubContext.workflowRun}`);
+      meta.push(
+        `${qodexReportIcons.comparison} **Workflow Run:** ${this.options.githubContext.workflowRun}`,
+      );
     }
     if (this.options.githubContext?.commitSha) {
-      meta.push(`**Commit:** \`${this.options.githubContext.commitSha.substring(0, 8)}\``);
+      meta.push(
+        `${qodexReportIcons.commit} **Commit:** \`${this.options.githubContext.commitSha.substring(0, 8)}\``,
+      );
     }
     if (this.options.githubContext?.prNumber) {
-      meta.push(`**PR:** #${this.options.githubContext.prNumber}`);
+      meta.push(`${qodexReportIcons.pullRequest} **PR:** #${this.options.githubContext.prNumber}`);
     }
 
     if (meta.length > 0) {
@@ -83,31 +86,17 @@ export class GitHubSummaryRenderer {
     this.addLine("## Result");
     this.addLine("");
 
-    const icon = statusIcons[report.status] || "";
+    const icon = qodexStatusIcons[report.status];
     const label = statusLabels[report.status] || report.status;
-    const badge = this.getStatusBadge(report.status);
 
-    this.addLine(`**${badge} ${icon} ${label}**`);
+    this.addLine(`${icon} **${label}**`);
     this.addLine("");
-  }
-
-  private getStatusBadge(status: Status): string {
-    const badges: Record<Status, string> = {
-      passed: "`✅ Passed`",
-      "passed-with-warnings": "`⚠️ Passed with Warnings`",
-      failed: "`❌ Failed`",
-      cancelled: "`⏹️ Cancelled`",
-      partial: "`🔶 Partial Results`",
-      skipped: "`⏭️ Skipped`",
-      "not-applicable": "`➖ Not Applicable`",
-    };
-    return badges[status] || `\`${status}\``;
   }
 
   private renderOverviewMetrics(report: Report): void {
     if (report.summary.length === 0) return;
 
-    this.addLine("## Overview");
+    this.addLine(`## ${qodexReportIcons.analysis} Overview`);
     this.addLine("");
 
     this.addLine("| Metric | Value |");
@@ -148,7 +137,7 @@ export class GitHubSummaryRenderer {
     const updateFindings = report.findings.filter((f) => f.category === "update");
     if (updateFindings.length === 0) return;
 
-    this.addLine("## Dependency Updates");
+    this.addLine(`## ${qodexReportIcons.dependencies} Dependency Updates`);
     this.addLine("");
 
     this.addLine("| Package | Type | Update | Current | Target | Change | Status |");
@@ -159,11 +148,11 @@ export class GitHubSummaryRenderer {
       const _updateType = this.extractUpdateType(finding);
       const current = this.extractVersion(finding, "current") || "—";
       const target = this.extractVersion(finding, "target") || "—";
-      const change = current !== "—" && target !== "—" ? `\`${current} → ${target}\`` : "—";
+      const change = current !== "—" && target !== "—" ? `\`${current} -> ${target}\`` : "—";
       const status = finding.recommendation || "—";
 
       this.addLine(
-        `| ${pkg} | \`${finding.category}\` | ${severityBadges[finding.severity] || finding.severity} | \`${current}\` | \`${target}\` | ${change} | ${status} |`,
+        `| ${pkg} | \`${finding.category}\` | ${qodexSeverityIcons[finding.severity]} ${severityLabels[finding.severity]} | \`${current}\` | \`${target}\` | ${change} | ${status} |`,
       );
     }
 
@@ -191,7 +180,7 @@ export class GitHubSummaryRenderer {
     const nonUpdateFindings = report.findings.filter((f) => f.category !== "update");
     if (nonUpdateFindings.length === 0) return;
 
-    this.addLine("## Findings");
+    this.addLine(`## ${qodexReportIcons.findings} Findings`);
     this.addLine("");
 
     const grouped = this.groupFindingsByCategory(nonUpdateFindings);
@@ -200,14 +189,11 @@ export class GitHubSummaryRenderer {
     for (const [category, findings] of Object.entries(grouped)) {
       if (displayed >= this.options.maxFindings) break;
 
-      const icon = categoryIcons[category as FindingCategory] || "📋";
       const label = categoryLabels[category as FindingCategory] || this.formatCategory(category);
 
-      this.addLine(`### ${icon} ${label}`);
+      this.addLine(`### ${label}`);
       this.addLine("");
-
-      const table = this.createFindingsTable(findings);
-      this.addTableFromData(table.columns, table.rows);
+      this.addLine(renderFindingTableHtml(findings.slice(0, this.options.maxTableRows)));
       this.addLine("");
 
       displayed += findings.length;
@@ -225,7 +211,7 @@ export class GitHubSummaryRenderer {
 
     if (warningSections.length === 0) return;
 
-    this.addLine("## ⚠️ Warnings");
+    this.addLine(`## ${qodexReportIcons.findings} Warnings`);
     this.addLine("");
 
     for (const section of warningSections) {
@@ -245,7 +231,7 @@ export class GitHubSummaryRenderer {
 
     if (noteSections.length === 0) return;
 
-    this.addLine("## ℹ️ Notes");
+    this.addLine(`## ${qodexReportIcons.analysis} Notes`);
     this.addLine("");
 
     for (const section of noteSections) {
@@ -269,13 +255,13 @@ export class GitHubSummaryRenderer {
 
     if (actionableFindings.length === 0) return;
 
-    this.addLine("## 💡 Recommendations");
+    this.addLine(`## ${qodexReportIcons.settings} Recommendations`);
     this.addLine("");
 
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const severityIcon = severityIcons[f.severity] || "";
+      const severityIcon = qodexSeverityIcons[f.severity];
       this.addLine(
         `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
       );
@@ -288,7 +274,7 @@ export class GitHubSummaryRenderer {
     this.addLine("---");
     this.addLine("");
     this.addLine("<details>");
-    this.addLine("<summary>Execution Details</summary>");
+    this.addLine(`<summary>${qodexReportIcons.duration} Execution Details</summary>`);
     this.addLine("");
 
     const meta = report.execution;
@@ -298,13 +284,13 @@ export class GitHubSummaryRenderer {
     this.addLine(`| Mode | ${meta.mode} |`);
 
     if (meta.workflowRun) {
-      this.addLine(`| Workflow Run | ${meta.workflowRun} |`);
+      this.addLine(`| ${qodexReportIcons.comparison} Workflow Run | ${meta.workflowRun} |`);
     }
     if (meta.commitSha) {
-      this.addLine(`| Commit | \`${meta.commitSha.substring(0, 8)}\` |`);
+      this.addLine(`| ${qodexReportIcons.commit} Commit | \`${meta.commitSha.substring(0, 8)}\` |`);
     }
     if (meta.branch) {
-      this.addLine(`| Branch | \`${meta.branch}\` |`);
+      this.addLine(`| ${qodexReportIcons.branch} Branch | \`${meta.branch}\` |`);
     }
     if (meta.environment) {
       this.addLine(`| Environment | ${meta.environment} |`);
@@ -320,7 +306,9 @@ export class GitHubSummaryRenderer {
         second: "2-digit",
       })} UTC |`,
     );
-    this.addLine(`| Duration | ${(meta.durationMs / 1000).toFixed(2)}s |`);
+    this.addLine(
+      `| ${qodexReportIcons.duration} Duration | ${(meta.durationMs / 1000).toFixed(2)}s |`,
+    );
 
     this.addLine("");
     this.addLine("</details>");
@@ -330,7 +318,7 @@ export class GitHubSummaryRenderer {
   private renderLinks(report: Report): void {
     if (!report.links || report.links.length === 0) return;
 
-    this.addLine("## 🔗 Links");
+    this.addLine("## Links");
     this.addLine("");
 
     for (const link of report.links) {
@@ -341,7 +329,10 @@ export class GitHubSummaryRenderer {
 
   private renderSection(section: Section): void {
     const headingPrefix = "#".repeat(section.level);
-    this.addLine(`${headingPrefix} ${section.heading}`);
+    const icon = section.heading.toLowerCase().includes("graph")
+      ? `${qodexReportIcons.graph} `
+      : "";
+    this.addLine(`${headingPrefix} ${icon}${section.heading}`);
     this.addLine("");
     this.addLine(section.content);
     this.addLine("");
@@ -349,53 +340,6 @@ export class GitHubSummaryRenderer {
 
   private addLine(line: string): void {
     this.lines.push(line);
-  }
-
-  private addTableFromData(
-    columns: { header: string; align?: "left" | "center" | "right" }[],
-    rows: (string | number)[][],
-  ): void {
-    if (rows.length === 0) return;
-
-    const headerRow = `| ${columns.map((c) => this.escapePipe(c.header)).join(" | ")} |`;
-    const separatorRow =
-      "| " +
-      columns
-        .map((c) => {
-          const align = c.align || "left";
-          return align === "right" ? "---:" : align === "center" ? ":---:" : "---";
-        })
-        .join(" | ") +
-      " |";
-
-    this.addLine(headerRow);
-    this.addLine(separatorRow);
-
-    for (const row of rows.slice(0, this.options.maxTableRows)) {
-      const rowData = row.map((cell) => this.escapePipe(String(cell))).join(" | ");
-      this.addLine(`| ${rowData} |`);
-    }
-  }
-
-  private createFindingsTable(findings: Finding[]): {
-    columns: { header: string; align?: "left" | "center" | "right" }[];
-    rows: (string | number)[][];
-  } {
-    const columns: { header: string; align?: "left" | "center" | "right" }[] = [
-      { header: "Package", align: "left" },
-      { header: "Severity", align: "center" },
-      { header: "Category", align: "center" },
-      { header: "Title", align: "left" },
-    ];
-
-    const rows = findings.map((f) => [
-      f.package || "—",
-      `${severityIcons[f.severity] || ""} ${severityLabels[f.severity]}`,
-      categoryLabels[f.category] || f.category,
-      this.truncate(f.title, 80),
-    ]);
-
-    return { columns, rows };
   }
 
   private groupFindingsByCategory(findings: Finding[]): Record<string, Finding[]> {
@@ -410,11 +354,6 @@ export class GitHubSummaryRenderer {
 
   private formatCategory(category: string): string {
     return category.charAt(0).toUpperCase() + category.slice(1).replace(/-/g, " ");
-  }
-
-  private truncate(text: string, maxLength: number): string {
-    if (text.length <= maxLength) return text;
-    return `${text.substring(0, maxLength - 1)}…`;
   }
 
   private escapePipe(text: string): string {

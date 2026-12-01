@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - ".github/CODEOWNERS"
+      - ".github/qodex-license.yml"
+      - ".github/scripts/**"
       - ".github/workflows/qodex-*.yml"
       - "package.json"
       - "package-lock.json"
@@ -13,6 +15,8 @@ on:
     branches: [main]
     paths:
       - ".github/CODEOWNERS"
+      - ".github/qodex-license.yml"
+      - ".github/scripts/**"
       - ".github/workflows/qodex-*.yml"
       - "package.json"
       - "package-lock.json"
@@ -32,8 +36,11 @@ jobs:
       fail-fast: false
       matrix:
         node-version: ["22.x", "24.x"]
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Set up Node.js
@@ -52,20 +59,53 @@ jobs:
         run: npm run check-types --workspace=@qodex/governance
 
       - name: Test governance rules and compliance
-        run: npm run test --workspace=@qodex/governance
+        id: test_governance
+        run: npm run test --workspace=@qodex/governance -- --reporter=default --reporter=json --outputFile=test-results/results.json
 
       - name: Test risk policy engine
-        run: npm run test --workspace=@qodex/risk
+        id: test_risk
+        run: npm run test --workspace=@qodex/risk -- --reporter=default --reporter=json --outputFile=test-results/results.json
+
+      - name: Publish Qodex test summary
+        if: always() && steps.test_governance.outcome != 'skipped'
+        run: npm exec -- tsx .github/scripts/publish-test-summary.ts
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}
 
   dependency-review:
     name: Check changed dependency licenses
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Review dependency licenses
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          config-file: .github/qodex-license.yml
+        id: dependency-review
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: npm exec -- tsx .github/scripts/review-dependencies.ts
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

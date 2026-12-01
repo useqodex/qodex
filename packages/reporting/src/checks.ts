@@ -1,15 +1,20 @@
 // GitHub Checks API Renderer for Qodex
 // Implements structured check runs with Graphite-inspired annotations and conclusions
 
+import {
+  qodexReportIcons,
+  qodexSeverityIcons,
+  qodexStatusIcons,
+  renderFindingTableHtml,
+} from "./qodex-icons.js";
 import type {
   CheckAnnotation,
   CheckRunOutput,
   ChecksRendererOptions,
-  Finding,
   Report,
   Severity,
 } from "./types.js";
-import { severityIcons, severityLabels, statusIcons, statusLabels } from "./types.js";
+import { severityLabels, severityOrder, statusLabels } from "./types.js";
 
 // Re-export types for external use
 export type { CheckAnnotation, CheckRunOutput };
@@ -20,7 +25,7 @@ export class ChecksRenderer {
   constructor(options: ChecksRendererOptions = {}) {
     this.options = {
       maxAnnotations: options.maxAnnotations ?? 50,
-      maxFindingsInSummary: options.maxFindingsInSummary ?? 10,
+      maxFindingsInSummary: options.maxFindingsInSummary ?? 25,
       includeExecutionMetadata: options.includeExecutionMetadata ?? true,
       githubContext: options.githubContext,
     };
@@ -46,7 +51,7 @@ export class ChecksRenderer {
   }
 
   private createSummary(report: Report): string {
-    const icon = statusIcons[report.status] || "";
+    const icon = qodexStatusIcons[report.status];
     const label = statusLabels[report.status] || report.status;
 
     let summary = `${icon} **${label}**`;
@@ -58,13 +63,16 @@ export class ChecksRenderer {
 
     const totalFindings = report.findings.length;
     if (totalFindings > 0) {
-      const bySeverity = this.groupFindingsBySeverity(report.findings);
+      const bySeverity = new Map<Severity, number>();
+      for (const finding of report.findings) {
+        bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1);
+      }
       const severityParts: string[] = [];
       for (const severity of ["critical", "high", "moderate", "low", "info"] as Severity[]) {
-        const count = bySeverity[severity]?.length || 0;
+        const count = bySeverity.get(severity) ?? 0;
         if (count > 0) {
           severityParts.push(
-            `${severityIcons[severity] || ""}${severityLabels[severity]}: ${count}`,
+            `${qodexSeverityIcons[severity]} ${severityLabels[severity]}: ${count}`,
           );
         }
       }
@@ -86,7 +94,7 @@ export class ChecksRenderer {
 
     // Keep the check details compatible with GitHub's native Markdown rendering.
     if (report.summary.length > 0) {
-      lines.push("## Analysis Overview");
+      lines.push(`## ${qodexReportIcons.analysis} Analysis Overview`);
       lines.push("");
       for (const metric of report.summary) {
         lines.push(`- **${metric.label}**: ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`);
@@ -102,34 +110,18 @@ export class ChecksRenderer {
       lines.push("");
     }
 
-    // Top findings
     if (report.findings.length > 0) {
-      lines.push("## Top Findings");
+      lines.push(`## ${qodexReportIcons.findings} Top Findings`);
       lines.push("");
-
-      const grouped = this.groupFindingsBySeverity(report.findings);
-      let displayed = 0;
-      const maxFindings = this.options.maxFindingsInSummary ?? 10;
-
-      for (const severity of ["critical", "high", "moderate", "low", "info"] as Severity[]) {
-        const findings = grouped[severity];
-        if (!findings || findings.length === 0) continue;
-        if (displayed >= maxFindings) break;
-
-        lines.push(`### ${severityIcons[severity]} ${severityLabels[severity]}`);
+      const maxFindings = this.options.maxFindingsInSummary;
+      const findings = [...report.findings].sort(
+        (a, b) => severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity),
+      );
+      const displayed = Math.min(findings.length, maxFindings);
+      lines.push(renderFindingTableHtml(findings.slice(0, maxFindings)));
+      if (displayed < findings.length) {
         lines.push("");
-
-        for (const finding of findings.slice(0, maxFindings - displayed)) {
-          lines.push(`**${finding.title}**`);
-          if (finding.package) lines.push(`- Package: \`${finding.package}\``);
-          if (finding.file)
-            lines.push(`- File: \`${finding.file}${finding.line ? `:${finding.line}` : ""}\``);
-          if (finding.description) lines.push(`- ${finding.description}`);
-          if (finding.recommendation) lines.push(`- **Action**: ${finding.recommendation}`);
-          lines.push("");
-        }
-
-        displayed += findings.length;
+        lines.push(`Showing ${displayed} of ${findings.length} findings.`);
       }
     }
 
@@ -137,14 +129,18 @@ export class ChecksRenderer {
     if (this.options.includeExecutionMetadata) {
       lines.push("---");
       lines.push("");
-      lines.push("## Execution Details");
+      lines.push(`## ${qodexReportIcons.duration} Execution Details`);
       lines.push("");
       const meta = report.execution;
       lines.push(`- **Qodex Version**: ${meta.version}`);
       lines.push(`- **Mode**: ${meta.mode}`);
-      if (meta.workflowRun) lines.push(`- **Workflow Run**: ${meta.workflowRun}`);
-      if (meta.commitSha) lines.push(`- **Commit**: \`${meta.commitSha.substring(0, 8)}\``);
-      if (meta.branch) lines.push(`- **Branch**: \`${meta.branch}\``);
+      if (meta.workflowRun)
+        lines.push(`- ${qodexReportIcons.comparison} **Workflow Run**: ${meta.workflowRun}`);
+      if (meta.commitSha)
+        lines.push(
+          `- ${qodexReportIcons.commit} **Commit**: \`${meta.commitSha.substring(0, 8)}\``,
+        );
+      if (meta.branch) lines.push(`- ${qodexReportIcons.branch} **Branch**: \`${meta.branch}\``);
       if (meta.environment) lines.push(`- **Environment**: ${meta.environment}`);
       lines.push(
         `- **Started**: ${new Date(meta.startTime).toLocaleString("en-US", { timeZone: "UTC" })} UTC`,
@@ -236,16 +232,6 @@ export class ChecksRenderer {
       default:
         return "notice";
     }
-  }
-
-  private groupFindingsBySeverity(findings: Finding[]): Record<string, Finding[]> {
-    const grouped: Record<string, Finding[]> = {};
-    for (const finding of findings) {
-      const severity = finding.severity;
-      if (!grouped[severity]) grouped[severity] = [];
-      grouped[severity].push(finding);
-    }
-    return grouped;
   }
 }
 

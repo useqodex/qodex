@@ -22,7 +22,7 @@
     "format": "biome check --write .",
     "source-policy": "tsx tools/policy/src/index.ts",
     "test": "turbo run test",
-    "test:ci": "turbo run test -- --reporter=default --reporter=junit --outputFile=test-results/junit.xml",
+    "test:ci": "turbo run test -- --reporter=default --reporter=json --outputFile=test-results/results.json",
     "test:coverage": "turbo run test:coverage",
     "clean": "turbo run clean"
   },

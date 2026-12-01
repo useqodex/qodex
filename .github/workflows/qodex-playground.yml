@@ -16,8 +16,11 @@ jobs:
     name: Inspect a package without changing the repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Set up Node.js
@@ -50,3 +53,9 @@ jobs:
           path: qodex-playground-result.json
           if-no-files-found: warn
           retention-days: 1
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

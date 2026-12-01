@@ -27,8 +27,11 @@ jobs:
     name: Generate a targeted dry-run repair plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     steps:
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Set up Node.js
@@ -62,3 +65,9 @@ jobs:
           path: qodex-repair-plan.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

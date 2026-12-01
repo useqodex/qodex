@@ -38,6 +38,8 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-latest
+    env:
+      QODEX_ICON_REF: ${{ github.sha }}
     permissions:
       contents: write
       pull-requests: write
@@ -54,6 +56,7 @@ jobs:
           fi
 
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
@@ -79,7 +82,12 @@ jobs:
         run: npm run lint
 
       - name: Run tests
-        run: npm run test
+        id: test
+        run: npm run test:ci
+
+      - name: Publish Qodex test summary
+        if: always() && steps.test.outcome != 'skipped'
+        run: npm exec -- tsx .github/scripts/publish-test-summary.ts
 
       - name: Get current version
         id: current-version
@@ -203,14 +211,14 @@ jobs:
           {
             echo "# Qodex v${NEW_VERSION}"
             echo ""
-            [ -n "$FEATURES" ] && { echo "## ✨ New Features"; echo "$FEATURES"; echo ""; }
-            [ -n "$IMPROVEMENTS" ] && { echo "## 🔧 Improvements"; echo "$IMPROVEMENTS"; echo ""; }
-            [ -n "$FIXES" ] && { echo "## 🐛 Bug Fixes"; echo "$FIXES"; echo ""; }
-            [ -n "$SECURITY" ] && { echo "## 🔒 Security"; echo "$SECURITY"; echo ""; }
-            [ -n "$BREAKING" ] && { echo "## ⚠️ Breaking Changes"; echo "$BREAKING"; echo ""; }
-            [ -n "$DEPS" ] && { echo "## 📦 Dependencies"; echo "$DEPS"; echo ""; }
-            [ -n "$DOCS" ] && { echo "## 📚 Documentation"; echo "$DOCS"; echo ""; }
-            [ -n "$OTHER" ] && { echo "## 📝 Other Changes"; echo "$OTHER"; echo ""; }
+            [ -n "$FEATURES" ] && { echo "## New Features"; echo "$FEATURES"; echo ""; }
+            [ -n "$IMPROVEMENTS" ] && { echo "## Improvements"; echo "$IMPROVEMENTS"; echo ""; }
+            [ -n "$FIXES" ] && { echo "## Bug Fixes"; echo "$FIXES"; echo ""; }
+            [ -n "$SECURITY" ] && { echo "## Security"; echo "$SECURITY"; echo ""; }
+            [ -n "$BREAKING" ] && { echo "## Breaking Changes"; echo "$BREAKING"; echo ""; }
+            [ -n "$DEPS" ] && { echo "## Dependencies"; echo "$DEPS"; echo ""; }
+            [ -n "$DOCS" ] && { echo "## Documentation"; echo "$DOCS"; echo ""; }
+            [ -n "$OTHER" ] && { echo "## Other Changes"; echo "$OTHER"; echo ""; }
           } > changelog.md
 
           cat changelog.md
@@ -283,3 +291,9 @@ jobs:
           draft: ${{ github.event.inputs.draft }}
           prerelease: ${{ github.event.inputs.prerelease }}
           generate_release_notes: false
+
+      - name: Publish Qodex workflow summary
+        if: always() && steps.checkout.outcome == 'success'
+        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
+        env:
+          QODEX_JOB_STATUS: ${{ job.status }}

@@ -114,6 +114,14 @@ export {
   type PRUpdateRendererOptions,
   renderPRUpdate,
 } from "./pr-update.js";
+export {
+  createFindingTableRows,
+  qodexProvidedIcons,
+  qodexReportIcons,
+  qodexSeverityIcons,
+  qodexStatusIcons,
+  renderFindingTableHtml,
+} from "./qodex-icons.js";
 // Release Notes renderer
 export {
   categorizeChanges,
@@ -125,3 +133,13 @@ export {
 } from "./release.js";
 // Core types and utilities
 export * from "./types.js";
+export {
+  createVitestSummary,
+  renderVitestSummary,
+  type VitestSummaryResult,
+} from "./vitest-summary.js";
+export {
+  renderWorkflowRunSummary,
+  type WorkflowRunStatus,
+  type WorkflowRunSummaryInput,
+} from "./workflow-summary.js";
