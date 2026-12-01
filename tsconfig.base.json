@@ -26,6 +26,7 @@
       "@qodex/graph": ["./packages/graph/dist/types"],
       "@qodex/updates": ["./packages/updates/dist/types"],
       "@qodex/pr": ["./packages/pr/dist/types"],
+      "@qodex/review": ["./packages/review/dist"],
       "@qodex/ci": ["./packages/ci/dist/types"],
       "@qodex/intelligence": ["./packages/intelligence/dist/types"],
       "@qodex/reporting": ["./packages/reporting/dist"],

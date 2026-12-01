@@ -16,6 +16,7 @@
     { "path": "../graph" },
     { "path": "../updates" },
     { "path": "../reporting" },
+    { "path": "../review" },
     { "path": "../intelligence" },
     { "path": "../common" }
   ],
