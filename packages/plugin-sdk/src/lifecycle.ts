@@ -144,7 +144,18 @@ export class PluginLoader {
     }
 
     // Validate config
-    const validatedConfig = validatePluginConfig(config ?? {}, manifest.configSchema as any);
+    const validatedConfig = validatePluginConfig(config ?? {}, manifest.configSchema);
+    if (validatedConfig.warnings.length > 0) {
+      throw new QodexError(
+        `Plugin config validation failed: ${validatedConfig.warnings
+          .map((warning) => `${warning.path || "config"}: ${warning.message}`)
+          .join(", ")}`,
+        "validation",
+        "fatal",
+        "PLUGIN_CONFIG_INVALID",
+        { metadata: { plugin: pluginId, warnings: validatedConfig.warnings } },
+      );
+    }
 
     // Create execution context
     const context = await this.createExecutionContext(manifest, validatedConfig.config);

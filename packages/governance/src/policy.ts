@@ -14,7 +14,7 @@ import {
 /**
  * Built-in policy rule templates
  */
-export const BUILTIN_RULES: Record<string, PolicyRule> = {
+export const builtinRules: Record<string, PolicyRule> = {
   "security:no-critical-vulns": {
     id: "security:no-critical-vulns",
     name: "No Critical Vulnerabilities",
@@ -131,7 +131,7 @@ export function createPolicyDefinition(
   } = {},
 ): PolicyDefinition {
   const rules = ruleIds.map((id) => {
-    const builtin = BUILTIN_RULES[id];
+    const builtin = builtinRules[id];
     if (!builtin) {
       throw new Error(`Unknown built-in rule: ${id}`);
     }
@@ -152,7 +152,7 @@ export function createPolicyDefinition(
 /**
  * Default organization policy
  */
-export const DEFAULT_ORG_POLICY = createPolicyDefinition(
+export const defaultOrgPolicy = createPolicyDefinition(
   "qodex-default",
   "organization",
   [
@@ -175,7 +175,7 @@ export const DEFAULT_ORG_POLICY = createPolicyDefinition(
 /**
  * Strict organization policy
  */
-export const STRICT_ORG_POLICY = createPolicyDefinition(
+export const strictOrgPolicy = createPolicyDefinition(
   "qodex-strict",
   "organization",
   [
@@ -251,12 +251,12 @@ function mergeRules(base: PolicyRule[], overrides: PolicyRule[]): PolicyRule[] {
  * Get built-in rule by ID
  */
 export function getBuiltinRule(id: string): PolicyRule | undefined {
-  return BUILTIN_RULES[id];
+  return builtinRules[id];
 }
 
 /**
  * List all built-in rule IDs
  */
 export function listBuiltinRules(): string[] {
-  return Object.keys(BUILTIN_RULES);
+  return Object.keys(builtinRules);
 }

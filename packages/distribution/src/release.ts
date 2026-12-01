@@ -1,27 +1,29 @@
 // Qodex Distribution - Release Automation
 
 import { execSync } from "node:child_process";
-import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
-import { join, dirname, basename, extname } from "node:path";
+import { writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCommandErrorDetails } from "./command-error.js";
+import { createGitHubRelease, publishToGitHubPackages } from "./github.js";
 import {
+  createArtifactMetadata,
+  createArtifactMetadataFromInfo,
+  generateNpmManifest,
+  publishToNpm,
+  validateNpmPackage,
+} from "./npm.js";
+import {
+  type ArtifactMetadata,
+  ArtifactMetadataSchema,
+  type BuildEnvironment,
+  BuildEnvironmentSchema,
+  type ReleaseChannel,
   type ReleaseConfig,
   ReleaseConfigSchema,
   type ReleaseResult,
   ReleaseResultSchema,
-  type ArtifactMetadata,
-  ArtifactMetadataSchema,
-  type ValidationResult,
-  ValidationResultSchema,
-  type DistributionChannel,
-  type ReleaseChannel,
-  type BuildEnvironment,
-  BuildEnvironmentSchema,
 } from "./types.js";
-import { z } from "zod";
-import { generateNpmManifest, validateNpmPackage, publishToNpm, createArtifactMetadata, createArtifactMetadataFromInfo } from "./npm.js";
-import { createGitHubRelease, publishToGitHubPackages } from "./github.js";
-import { buildContainerImage, createContainerMetadata } from "./container.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -54,14 +56,16 @@ export function captureBuildEnvironment(): BuildEnvironment {
       ci: !!process.env.CI,
       ciProvider: process.env.GITHUB_ACTIONS ? "github" : process.env.CI ? "unknown" : undefined,
       buildId: process.env.GITHUB_RUN_ID ?? process.env.BUILD_ID,
-      buildUrl: process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
-        ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
-        : undefined,
+      buildUrl:
+        process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
+          ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+          : undefined,
     },
     source: {
-      repository: process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY
-        ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}.git`
-        : "local",
+      repository:
+        process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY
+          ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}.git`
+          : "local",
       revision: (() => {
         try {
           return execSync("git rev-parse HEAD", { encoding: "utf-8" }).trim();
@@ -78,7 +82,9 @@ export function captureBuildEnvironment(): BuildEnvironment {
       })(),
       tag: (() => {
         try {
-          return execSync("git describe --tags --exact-match 2>/dev/null", { encoding: "utf-8" }).trim();
+          return execSync("git describe --tags --exact-match 2>/dev/null", {
+            encoding: "utf-8",
+          }).trim();
         } catch {
           return undefined;
         }
@@ -103,7 +109,7 @@ export function captureBuildEnvironment(): BuildEnvironment {
  */
 export function runQualityGates(
   config: ReleaseConfig,
-  packageDir: string
+  packageDir: string,
 ): { success: boolean; results: Array<{ gate: string; passed: boolean; output: string }> } {
   const results: Array<{ gate: string; passed: boolean; output: string }> = [];
 
@@ -117,8 +123,9 @@ export function runQualityGates(
         timeout: 120000,
       });
       results.push({ gate: "typecheck", passed: true, output });
-    } catch (e: any) {
-      results.push({ gate: "typecheck", passed: false, output: e.stdout ?? e.message });
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
+      results.push({ gate: "typecheck", passed: false, output: details.stdout ?? details.message });
     }
   }
 
@@ -132,8 +139,9 @@ export function runQualityGates(
         timeout: 120000,
       });
       results.push({ gate: "lint", passed: true, output });
-    } catch (e: any) {
-      results.push({ gate: "lint", passed: false, output: e.stdout ?? e.message });
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
+      results.push({ gate: "lint", passed: false, output: details.stdout ?? details.message });
     }
   }
 
@@ -147,8 +155,9 @@ export function runQualityGates(
         timeout: 300000,
       });
       results.push({ gate: "test", passed: true, output });
-    } catch (e: any) {
-      results.push({ gate: "test", passed: false, output: e.stdout ?? e.message });
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
+      results.push({ gate: "test", passed: false, output: details.stdout ?? details.message });
     }
   }
 
@@ -162,8 +171,9 @@ export function runQualityGates(
         timeout: 300000,
       });
       results.push({ gate: "build", passed: true, output });
-    } catch (e: any) {
-      results.push({ gate: "build", passed: false, output: e.stdout ?? e.message });
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
+      results.push({ gate: "build", passed: false, output: details.stdout ?? details.message });
     }
   }
 
@@ -177,13 +187,14 @@ export function runQualityGates(
         timeout: 120000,
       });
       results.push({ gate: "security-audit", passed: true, output });
-    } catch (e: any) {
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
       // npm audit returns non-zero on findings, but we check stderr for actual errors
-      const hasError = e.stderr && e.stderr.length > 0;
+      const hasError = details.stderr !== undefined && details.stderr.length > 0;
       results.push({
         gate: "security-audit",
         passed: !hasError,
-        output: e.stdout ?? e.message,
+        output: details.stdout ?? details.message,
       });
     }
   }
@@ -196,21 +207,24 @@ export function runQualityGates(
  * Generate changelog
  */
 export function generateChangelog(
-  config: ReleaseConfig,
+  _config: ReleaseConfig,
   options: {
     fromTag?: string;
     toTag?: string;
-  } = {}
+  } = {},
 ): string {
   const fromTag = options.fromTag ?? getPreviousTag();
   const toTag = options.toTag ?? "HEAD";
 
   try {
-    const output = execSync(`git log ${fromTag}..${toTag} --pretty=format:"- %s (%an)" --no-merges`, {
-      encoding: "utf-8",
-      stdio: "pipe",
-      timeout: 30000,
-    });
+    const output = execSync(
+      `git log ${fromTag}..${toTag} --pretty=format:"- %s (%an)" --no-merges`,
+      {
+        encoding: "utf-8",
+        stdio: "pipe",
+        timeout: 30000,
+      },
+    );
     return output.trim() || "No changes";
   } catch {
     return "No changes";
@@ -243,7 +257,7 @@ function getPreviousTag(): string {
 export async function releasePackage(
   pkg: ReleaseConfig["packages"][0],
   config: ReleaseConfig,
-  environment: BuildEnvironment
+  environment: BuildEnvironment,
 ): Promise<ReleaseResult["packages"][0]> {
   const errors: string[] = [];
   const verification: ReleaseResult["packages"][0]["verification"] = {};
@@ -286,12 +300,17 @@ export async function releasePackage(
         // Validate
         const validation = validateNpmPackage(pkg.path);
         if (!validation.valid) {
-          errors.push(`Validation failed: ${validation.checks.filter((c) => !c.passed).map((c) => c.message).join(", ")}`);
+          errors.push(
+            `Validation failed: ${validation.checks
+              .filter((c) => !c.passed)
+              .map((c) => c.message)
+              .join(", ")}`,
+          );
           continue;
         }
 
         // Write package.json
-        writeFileSync(join(pkg.path, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+        writeFileSync(join(pkg.path, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
         // Publish
         const publishResult = publishToNpm(pkg.path, {
@@ -362,8 +381,9 @@ export async function releasePackage(
           signatures: [],
         });
       }
-    } catch (e: any) {
-      errors.push(`Channel ${channel} failed: ${e.message}`);
+    } catch (error: unknown) {
+      const details = getCommandErrorDetails(error);
+      errors.push(`Channel ${channel} failed: ${details.message}`);
     }
   }
 
@@ -395,9 +415,7 @@ function createEmptyArtifact(name: string, version: string): ArtifactMetadata {
 /**
  * Execute full release
  */
-export async function executeRelease(
-  config: ReleaseConfig
-): Promise<ReleaseResult> {
+export async function executeRelease(config: ReleaseConfig): Promise<ReleaseResult> {
   const environment = captureBuildEnvironment();
   const timestamp = new Date().toISOString();
   const tag = config.tagPrefix + config.version;
@@ -416,9 +434,7 @@ export async function executeRelease(
   }
 
   // Generate changelog
-  const changelog = config.changelog?.generate
-    ? generateChangelog(config)
-    : undefined;
+  const changelog = config.changelog?.generate ? generateChangelog(config) : undefined;
 
   // Release each package
   for (const pkg of config.packages) {
@@ -475,15 +491,13 @@ export async function executeRelease(
 /**
  * Create release configuration from CLI args
  */
-export function createReleaseConfigFromArgs(
-  args: {
-    version: string;
-    channel?: ReleaseChannel;
-    packages?: string[];
-    tagPrefix?: string;
-    dryRun?: boolean;
-  }
-): ReleaseConfig {
+export function createReleaseConfigFromArgs(args: {
+  version: string;
+  channel?: ReleaseChannel;
+  packages?: string[];
+  tagPrefix?: string;
+  dryRun?: boolean;
+}): ReleaseConfig {
   return ReleaseConfigSchema.parse({
     version: args.version,
     channel: args.channel ?? "stable",

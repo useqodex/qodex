@@ -4,8 +4,8 @@ import type {
   InfrastructureSignal,
   WorkflowJob,
   WorkflowLog,
-} from "./types";
-import { defaultCiAnalyzerConfig } from "./types";
+} from "./contracts";
+import { defaultCiAnalyzerConfig } from "./contracts";
 
 export function classifyInfrastructureSignals(
   log: WorkflowLog,

@@ -1,6 +1,6 @@
 // Rust execution backend (cargo)
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export interface CargoExecutionOptions extends BackendExecutionOptions {
   manifestPath?: string;

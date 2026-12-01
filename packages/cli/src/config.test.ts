@@ -1,10 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { loadConfig, mergeConfig, getConfigValue, defaultConfig } from "./config.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  defaultConfig,
+  getConfigValue,
+  loadConfig,
+  mergeConfig,
+  type QodexConfig,
+} from "./config.js";
 
 const projectRoot = path.resolve(__dirname, "../../..");
-const testWorkspace = projectRoot;
+const _testWorkspace = projectRoot;
 
 describe("Config - Prototype Pollution", () => {
   describe("loadConfig - prototype pollution protection", () => {
@@ -127,12 +133,10 @@ describe("Config - Prototype Pollution", () => {
     });
 
     it("does not pollute Object.prototype", () => {
-      const userConfig = {
-        __proto__: { test: "polluted" },
-        cli: {},
-      };
+      const userConfig: QodexConfig = { cli: {} };
+      Object.setPrototypeOf(userConfig, { test: "polluted" });
 
-      const result = mergeConfig(defaultConfig, userConfig as any);
+      const _result = mergeConfig(defaultConfig, userConfig);
       expect(Object.prototype).not.toHaveProperty("test");
     });
   });
@@ -149,11 +153,9 @@ describe("Config - Prototype Pollution", () => {
     });
 
     it("handles prototype pollution in path", () => {
-      const maliciousConfig = {
-        __proto__: { cli: { format: "hacked" } },
-        cli: { format: "markdown" },
-      };
-      const value = getConfigValue(maliciousConfig as any, "cli.format", "fallback");
+      const maliciousConfig: QodexConfig = { cli: { format: "markdown" } };
+      Object.setPrototypeOf(maliciousConfig, { cli: { format: "hacked" } });
+      const value = getConfigValue(maliciousConfig, "cli.format", "fallback");
       expect(value).toBe("markdown"); // Should get the safe value
     });
   });

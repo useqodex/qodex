@@ -13,7 +13,7 @@ import type {
   DependencyWarning,
   GitHubRenderContext,
 } from "./types.js";
-import { DEPENDENCY_TYPE_BADGES, SEVERITY_BADGES, UPDATE_TYPE_BADGES } from "./types.js";
+import { dependencyTypeBadges, severityBadges, updateTypeBadges } from "./types.js";
 
 export interface PRUpdateRendererOptions {
   maxTableRows?: number;
@@ -122,8 +122,8 @@ export class PRUpdateRenderer {
 
   private formatDependencyRow(dep: DependencyUpdateRow): string {
     const pkgLink = dep.package; // Could link to registry
-    const typeBadge = DEPENDENCY_TYPE_BADGES[dep.type] || `\`${dep.type}\``;
-    const updateBadge = UPDATE_TYPE_BADGES[dep.updateType] || `\`${dep.updateType}\``;
+    const typeBadge = dependencyTypeBadges[dep.type] || `\`${dep.type}\``;
+    const updateBadge = updateTypeBadges[dep.updateType] || `\`${dep.updateType}\``;
 
     const currentVersion = `\`${dep.currentVersion}\``;
     const targetVersion = `\`${dep.targetVersion}\``;
@@ -144,7 +144,7 @@ export class PRUpdateRenderer {
 
     if (this.options.includeQodexFields && dep.qodex) {
       const riskBadge = dep.qodex.riskAssessment
-        ? SEVERITY_BADGES[dep.qodex.riskAssessment.level]
+        ? severityBadges[dep.qodex.riskAssessment.level]
         : "`—`";
       const compatBadge = dep.qodex.compatibility
         ? dep.qodex.compatibility.status === "compatible"

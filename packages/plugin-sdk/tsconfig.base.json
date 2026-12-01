@@ -17,9 +17,8 @@
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "baseUrl": ".",
     "paths": {
-      "@qodex/*": ["../*/src"]
+      "@qodex/*": ["./../*/src"]
     }
   },
   "exclude": ["node_modules", "dist"]

@@ -202,7 +202,7 @@ export function summarizePlan(plan: UpdatePlan): {
 export function validateUpdatePlan(plan: UpdatePlan): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 
-  if (!plan || !plan.planId) {
+  if (!plan?.planId) {
     errors.push("Plan ID is required");
   }
 

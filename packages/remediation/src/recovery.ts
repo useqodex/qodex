@@ -1,12 +1,15 @@
 // Remediation recovery: rollback, state restoration, and manual recovery guidance
 
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createRecoveryManager,
   type RecoveryManager,
   type RecoveryPoint,
 } from "@qodex/common/async";
 import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
-import { safeReadFile, safeWriteFile, safeCopyFile, safeStat } from "@qodex/common/fs";
+import { safeCopyFile, safeReadFile, safeWriteFile } from "@qodex/common/fs";
 import type {
   ActionExecutionResult,
   RecoveryState,
@@ -14,9 +17,6 @@ import type {
   RemediationExecutionResult,
   RemediationPlan,
 } from "./types";
-import { join, dirname } from "node:path";
-import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 
 export interface RecoveryOptions {
   workingDirectory: string;
@@ -48,17 +48,17 @@ export interface RecoveryGuidance {
   warnings: string[];
 }
 
-const BACKUP_DIR = join(tmpdir(), "qodex-backups");
+const backupDir = join(tmpdir(), "qodex-backups");
 
 async function ensureBackupDir(): Promise<void> {
   const fs = await import("node:fs/promises");
-  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  await fs.mkdir(backupDir, { recursive: true });
 }
 
 async function backupFile(filePath: string, workingDirectory: string): Promise<string> {
   await ensureBackupDir();
-  const relativePath = filePath.replace(workingDirectory + "/", "");
-  const backupPath = join(BACKUP_DIR, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
+  const relativePath = filePath.replace(`${workingDirectory}/`, "");
+  const backupPath = join(backupDir, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
   await safeCopyFile(filePath, backupPath, { allowAbsolute: true });
   return backupPath;
 }
@@ -67,7 +67,7 @@ async function restoreFile(backupPath: string, targetPath: string): Promise<void
   await safeCopyFile(backupPath, targetPath, { allowAbsolute: true });
 }
 
-async function computeFileHash(filePath: string): Promise<string> {
+async function _computeFileHash(filePath: string): Promise<string> {
   const content = await safeReadFile(filePath, { encoding: "utf-8", allowAbsolute: true });
   return createHash("sha256").update(content).digest("hex");
 }
@@ -219,7 +219,12 @@ async function rollbackDependencyUpdate(
     const packageJson = JSON.parse(content);
 
     // Restore previous version in dependencies/devDependencies/optionalDependencies/peerDependencies
-    const depTypes = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+    const depTypes = [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ];
     let updated = false;
 
     for (const depType of depTypes) {
@@ -231,14 +236,18 @@ async function rollbackDependencyUpdate(
 
     if (!updated) return false;
 
-    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+    await safeWriteFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, {
       encoding: "utf-8",
     });
 
     // Restore lockfile from backup if available
     if (recoveryState.backupPaths && recoveryState.backupPaths.length > 0) {
       for (const backupPath of recoveryState.backupPaths) {
-        if (backupPath.includes("package-lock.json") || backupPath.includes("yarn.lock") || backupPath.includes("pnpm-lock.yaml")) {
+        if (
+          backupPath.includes("package-lock.json") ||
+          backupPath.includes("yarn.lock") ||
+          backupPath.includes("pnpm-lock.yaml")
+        ) {
           const targetPath = join(workingDirectory, backupPath.split("-").pop() ?? "");
           await restoreFile(backupPath, targetPath);
         }
@@ -249,7 +258,10 @@ async function rollbackDependencyUpdate(
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
-    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+    await execFileAsync("npm", ["install", "--ignore-scripts"], {
+      cwd: workingDirectory,
+      timeout: 120000,
+    });
 
     return true;
   } catch {
@@ -269,7 +281,12 @@ async function rollbackAddDependency(
     const content = await safeReadFile(packageJsonPath, { encoding: "utf-8" });
     const packageJson = JSON.parse(content);
 
-    const depTypes = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+    const depTypes = [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ];
     let updated = false;
 
     for (const depType of depTypes) {
@@ -281,7 +298,7 @@ async function rollbackAddDependency(
 
     if (!updated) return false;
 
-    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+    await safeWriteFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, {
       encoding: "utf-8",
     });
 
@@ -289,7 +306,10 @@ async function rollbackAddDependency(
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
-    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+    await execFileAsync("npm", ["install", "--ignore-scripts"], {
+      cwd: workingDirectory,
+      timeout: 120000,
+    });
 
     return true;
   } catch {
@@ -313,7 +333,7 @@ async function rollbackRemoveDependency(
     if (!packageJson.dependencies) packageJson.dependencies = {};
     packageJson.dependencies[action.targetPackage.name] = action.currentVersion;
 
-    await safeWriteFile(packageJsonPath, JSON.stringify(packageJson, null, 2) + "\n", {
+    await safeWriteFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, {
       encoding: "utf-8",
     });
 
@@ -321,7 +341,10 @@ async function rollbackRemoveDependency(
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
-    await execFileAsync("npm", ["install", "--ignore-scripts"], { cwd: workingDirectory, timeout: 120000 });
+    await execFileAsync("npm", ["install", "--ignore-scripts"], {
+      cwd: workingDirectory,
+      timeout: 120000,
+    });
 
     return true;
   } catch {
@@ -339,7 +362,9 @@ async function rollbackPatchManifest(
   try {
     // Find backup for this file
     const backupPaths = recoveryState.backupPaths ?? [];
-    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+    const backupPath = backupPaths.find((p) =>
+      p.includes(action.targetFile?.split("/").pop() ?? ""),
+    );
 
     if (!backupPath) return false;
 
@@ -361,7 +386,9 @@ async function rollbackPatchLockfile(
 
   try {
     const backupPaths = recoveryState.backupPaths ?? [];
-    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+    const backupPath = backupPaths.find((p) =>
+      p.includes(action.targetFile?.split("/").pop() ?? ""),
+    );
 
     if (!backupPath) return false;
 
@@ -383,7 +410,9 @@ async function rollbackCodeTransform(
 
   try {
     const backupPaths = recoveryState.backupPaths ?? [];
-    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+    const backupPath = backupPaths.find((p) =>
+      p.includes(action.targetFile?.split("/").pop() ?? ""),
+    );
 
     if (!backupPath) return false;
 
@@ -405,7 +434,9 @@ async function rollbackConfigTransform(
 
   try {
     const backupPaths = recoveryState.backupPaths ?? [];
-    const backupPath = backupPaths.find((p) => p.includes(action.targetFile?.split("/").pop() ?? ""));
+    const backupPath = backupPaths.find((p) =>
+      p.includes(action.targetFile?.split("/").pop() ?? ""),
+    );
 
     if (!backupPath) return false;
 
@@ -439,7 +470,10 @@ async function rollbackRegenerateLockfile(
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
-    await execFileAsync("npm", ["install", "--ignore-scripts", "--package-lock-only"], { cwd: workingDirectory, timeout: 120000 });
+    await execFileAsync("npm", ["install", "--ignore-scripts", "--package-lock-only"], {
+      cwd: workingDirectory,
+      timeout: 120000,
+    });
 
     return true;
   } catch {

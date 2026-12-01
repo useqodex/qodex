@@ -6,6 +6,7 @@ import type {
   PackageIdentity,
   ReviewFinding,
   RiskFinding,
+  UpdatePlan,
 } from "@qodex/domain";
 import type {
   BreakingChange,
@@ -113,24 +114,16 @@ export interface UpdatePlanRequest {
 }
 
 export interface UpdatePlanResponse {
-  plan: {
-    updates: Array<{
-      packageName: string;
-      currentVersion: string;
-      targetVersion: string;
-      type: "patch" | "minor" | "major";
-      isDirect: boolean;
-      isDevDependency: boolean;
-    }>;
-    conflicts: Array<{ packageName: string; reason: string }>;
-    grouped: boolean;
-  };
+  plan: UpdatePlan;
+  approvalId: string;
+  planDigest: string;
   dryRun: boolean;
 }
 
 export interface UpdateExecuteRequest {
   rootPath: string;
-  plan: UpdatePlanResponse["plan"];
+  approvalId: string;
+  plan: UpdatePlan;
 }
 
 export interface UpdateExecuteResponse {
@@ -255,7 +248,8 @@ export interface IntelligenceScanResponse {
 
 export interface MutationApprovalRequest {
   rootPath: string;
-  plan: UpdatePlanResponse["plan"];
+  approvalId: string;
+  plan: UpdatePlan;
   action: "approve" | "reject";
   reason?: string;
 }
@@ -268,7 +262,7 @@ export interface MutationApprovalResponse {
   lockfileRegenerated: boolean;
 }
 
-export const TOOL_DEFINITIONS = [
+export const toolDefinitions = [
   {
     name: "qodex_scan",
     description: "Scan a repository for dependencies and build a dependency graph",
@@ -364,48 +358,42 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "qodex_execute_update",
-    description: "Execute an update plan",
+    description: "Execute an explicitly approved update plan",
     inputSchema: {
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
+        approvalId: { type: "string", description: "Approval ID issued by qodex_plan_update" },
         plan: {
           type: "object",
-          description: "Update plan from qodex_plan_update",
+          description: "Canonical update plan returned by qodex_plan_update",
           properties: {
+            planId: { type: "string" },
+            schemaVersion: { type: "string" },
+            engineVersion: { type: "string" },
+            repositorySnapshot: { type: "object" },
+            generatedAt: { type: "string" },
             updates: {
               type: "array",
-              description: "List of updates to execute",
-              items: {
-                type: "object",
-                properties: {
-                  packageName: { type: "string", description: "Package name" },
-                  currentVersion: { type: "string", description: "Current version" },
-                  targetVersion: { type: "string", description: "Target version" },
-                  type: { type: "string", enum: ["patch", "minor", "major"], description: "Update type" },
-                  isDirect: { type: "boolean", description: "Whether direct dependency" },
-                  isDevDependency: { type: "boolean", description: "Whether dev dependency" },
-                },
-                required: ["packageName", "targetVersion"],
-              },
+              items: { type: "object" },
             },
-            conflicts: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  packageName: { type: "string" },
-                  reason: { type: "string" },
-                },
-                required: ["packageName", "reason"],
-              },
-            },
-            grouped: { type: "boolean" },
+            groups: { type: "array", items: { type: "object" } },
+            conflicts: { type: "array", items: { type: "object" } },
+            exclusions: { type: "array", items: { type: "object" } },
+            warnings: { type: "array", items: { type: "string" } },
+            validationRequirements: { type: "array", items: { type: "string" } },
           },
-          required: ["updates"],
+          required: [
+            "planId",
+            "schemaVersion",
+            "engineVersion",
+            "repositorySnapshot",
+            "generatedAt",
+            "updates",
+          ],
         },
       },
-      required: ["rootPath", "plan"],
+      required: ["rootPath", "approvalId", "plan"],
     },
   },
   {
@@ -499,45 +487,39 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "qodex_mutation_approval",
-    description: "Approve or reject an update plan execution",
+    description: "Approve or reject an update plan before execution",
     inputSchema: {
       type: "object",
       properties: {
         rootPath: { type: "string", description: "Root path of the repository" },
+        approvalId: { type: "string", description: "Approval ID issued by qodex_plan_update" },
         plan: {
           type: "object",
-          description: "Update plan from qodex_plan_update",
+          description: "Canonical update plan returned by qodex_plan_update",
           properties: {
+            planId: { type: "string" },
+            schemaVersion: { type: "string" },
+            engineVersion: { type: "string" },
+            repositorySnapshot: { type: "object" },
+            generatedAt: { type: "string" },
             updates: {
               type: "array",
-              description: "List of updates to execute",
-              items: {
-                type: "object",
-                properties: {
-                  packageName: { type: "string", description: "Package name" },
-                  currentVersion: { type: "string", description: "Current version" },
-                  targetVersion: { type: "string", description: "Target version" },
-                  type: { type: "string", enum: ["patch", "minor", "major"], description: "Update type" },
-                  isDirect: { type: "boolean", description: "Whether direct dependency" },
-                  isDevDependency: { type: "boolean", description: "Whether dev dependency" },
-                },
-                required: ["packageName", "targetVersion"],
-              },
+              items: { type: "object" },
             },
-            conflicts: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  packageName: { type: "string" },
-                  reason: { type: "string" },
-                },
-                required: ["packageName", "reason"],
-              },
-            },
-            grouped: { type: "boolean" },
+            groups: { type: "array", items: { type: "object" } },
+            conflicts: { type: "array", items: { type: "object" } },
+            exclusions: { type: "array", items: { type: "object" } },
+            warnings: { type: "array", items: { type: "string" } },
+            validationRequirements: { type: "array", items: { type: "string" } },
           },
-          required: ["updates"],
+          required: [
+            "planId",
+            "schemaVersion",
+            "engineVersion",
+            "repositorySnapshot",
+            "generatedAt",
+            "updates",
+          ],
         },
         action: { type: "string", enum: ["approve", "reject"], description: "Action to take" },
         reason: {
@@ -545,7 +527,7 @@ export const TOOL_DEFINITIONS = [
           description: "Reason for rejection (required if action is reject)",
         },
       },
-      required: ["rootPath", "plan", "action"],
+      required: ["rootPath", "approvalId", "plan", "action"],
     },
   },
 ] as const;

@@ -15,7 +15,7 @@ export const ExceptionRequestSchema = z.object({
   target: z.string(),
   requestedBy: z.string(),
   expiresInDays: z.number().int().positive().max(365).optional(),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 export type ExceptionRequest = z.infer<typeof ExceptionRequestSchema>;
 
@@ -27,7 +27,7 @@ export const ExceptionApprovalSchema = z.object({
   approvedBy: z.string(),
   approvedAt: z.string().datetime(),
   conditions: z.string().optional(),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 export type ExceptionApproval = z.infer<typeof ExceptionApprovalSchema>;
 

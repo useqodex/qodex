@@ -20,7 +20,7 @@ export interface SecurityScanOptions {
 /**
  * Default secret detection patterns.
  */
-export const DEFAULT_SECRET_PATTERNS: RegExp[] = [
+export const defaultSecretPatterns: RegExp[] = [
   // AWS
   /AKIA[0-9A-Z]{16}/,
   /aws_access_key_id\s*[=:]\s*[A-Z0-9]{20}/i,
@@ -41,7 +41,7 @@ export const DEFAULT_SECRET_PATTERNS: RegExp[] = [
 /**
  * Default forbidden paths.
  */
-export const DEFAULT_FORBIDDEN_PATHS: string[] = [
+export const defaultForbiddenPaths: string[] = [
   "/etc/passwd",
   "/etc/shadow",
   "/etc/sudoers",
@@ -56,7 +56,7 @@ export const DEFAULT_FORBIDDEN_PATHS: string[] = [
 /**
  * Default forbidden commands.
  */
-export const DEFAULT_FORBIDDEN_COMMANDS: string[] = [
+export const defaultForbiddenCommands: string[] = [
   "rm -rf /",
   "dd if=/dev/zero",
   "mkfs",
@@ -72,7 +72,7 @@ export const DEFAULT_FORBIDDEN_COMMANDS: string[] = [
  */
 export function scanForSecrets(
   content: string,
-  patterns: RegExp[] = DEFAULT_SECRET_PATTERNS,
+  patterns: RegExp[] = defaultSecretPatterns,
 ): SecurityIssue[] {
   const issues: SecurityIssue[] = [];
 
@@ -105,7 +105,7 @@ export function scanForSecrets(
 export function validateSecurePath(
   path: string,
   baseDir: string,
-  forbiddenPaths: string[] = DEFAULT_FORBIDDEN_PATHS,
+  forbiddenPaths: string[] = defaultForbiddenPaths,
 ): { safe: boolean; issues: SecurityIssue[] } {
   const issues: SecurityIssue[] = [];
 
@@ -145,7 +145,7 @@ export function validateSecurePath(
  */
 export function validateCommandArgs(
   args: string[],
-  forbiddenCommands: string[] = DEFAULT_FORBIDDEN_COMMANDS,
+  forbiddenCommands: string[] = defaultForbiddenCommands,
 ): { safe: boolean; issues: SecurityIssue[] } {
   const issues: SecurityIssue[] = [];
 
@@ -185,7 +185,7 @@ export function validateCommandArgs(
 export function sanitizeDiagnostics(
   message: string,
   context?: Record<string, unknown>,
-  secretPatterns: RegExp[] = DEFAULT_SECRET_PATTERNS,
+  secretPatterns: RegExp[] = defaultSecretPatterns,
 ): { message: string; context?: Record<string, unknown> } {
   let sanitizedMessage = message;
   const sanitizedContext = context ? { ...context } : undefined;
@@ -283,16 +283,36 @@ export async function scanRepositorySecurity(
 ): Promise<SecurityIssue[]> {
   const issues: SecurityIssue[] = [];
   const {
-    secretPatterns = DEFAULT_SECRET_PATTERNS,
-    forbiddenPaths = DEFAULT_FORBIDDEN_PATHS,
+    secretPatterns = defaultSecretPatterns,
+    forbiddenPaths = defaultForbiddenPaths,
     maxFileSize = 1024 * 1024, // 1MB default
   } = options;
 
   // Use node:fs for filesystem operations
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
+  const resolvedForbiddenPaths = forbiddenPaths.map((forbiddenPath) =>
+    path.resolve(rootPath, forbiddenPath),
+  );
+
+  function isForbiddenPath(candidate: string): boolean {
+    const resolvedCandidate = path.resolve(candidate);
+    return resolvedForbiddenPaths.some((forbiddenPath) => {
+      const relativePath = path.relative(forbiddenPath, resolvedCandidate);
+      return (
+        relativePath === "" ||
+        (relativePath !== ".." &&
+          !relativePath.startsWith(`..${path.sep}`) &&
+          !path.isAbsolute(relativePath))
+      );
+    });
+  }
 
   async function walkDirectory(dir: string): Promise<void> {
+    if (isForbiddenPath(dir)) {
+      return;
+    }
+
     try {
       const entries = await fs.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
@@ -313,6 +333,10 @@ export async function scanRepositorySecurity(
         if (entry.isDirectory()) {
           await walkDirectory(fullPath);
         } else if (entry.isFile()) {
+          if (isForbiddenPath(fullPath)) {
+            continue;
+          }
+
           // Check file size
           const stats = await fs.stat(fullPath);
           if (stats.size > maxFileSize) {
@@ -322,9 +346,30 @@ export async function scanRepositorySecurity(
           // Skip binary files based on extension
           const ext = path.extname(entry.name).toLowerCase();
           if (
-            [".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".woff", ".woff2", ".ttf", ".eot", ".pdf", ".zip", ".tar", ".gz", ".exe", ".dll", ".so", ".dylib", ".class", ".jar", ".wasm", ".map"].includes(
-              ext,
-            )
+            [
+              ".png",
+              ".jpg",
+              ".jpeg",
+              ".gif",
+              ".ico",
+              ".svg",
+              ".woff",
+              ".woff2",
+              ".ttf",
+              ".eot",
+              ".pdf",
+              ".zip",
+              ".tar",
+              ".gz",
+              ".exe",
+              ".dll",
+              ".so",
+              ".dylib",
+              ".class",
+              ".jar",
+              ".wasm",
+              ".map",
+            ].includes(ext)
           ) {
             continue;
           }
@@ -390,16 +435,17 @@ function scanForPathTraversal(content: string): SecurityIssue[] {
   ];
 
   for (const pattern of patterns) {
-    const globalPattern = new RegExp(pattern.source, pattern.flags + (pattern.flags.includes("g") ? "" : "g"));
-    let match: RegExpExecArray | null;
-    while ((match = globalPattern.exec(content)) !== null) {
+    const globalPattern = new RegExp(
+      pattern.source,
+      pattern.flags + (pattern.flags.includes("g") ? "" : "g"),
+    );
+    for (const match of content.matchAll(globalPattern)) {
       issues.push({
         type: "path-traversal",
         severity: "medium",
         message: `Potential path traversal in code: ${match[0].slice(0, 100)}`,
         context: { pattern: pattern.source, match: match[0] },
       });
-      if (!globalPattern.global) break;
     }
   }
 
@@ -423,16 +469,17 @@ function scanForInjection(content: string): SecurityIssue[] {
   ];
 
   for (const pattern of patterns) {
-    const globalPattern = new RegExp(pattern.source, pattern.flags + (pattern.flags.includes("g") ? "" : "g"));
-    let match: RegExpExecArray | null;
-    while ((match = globalPattern.exec(content)) !== null) {
+    const globalPattern = new RegExp(
+      pattern.source,
+      pattern.flags + (pattern.flags.includes("g") ? "" : "g"),
+    );
+    for (const match of content.matchAll(globalPattern)) {
       issues.push({
         type: "injection",
         severity: "high",
         message: `Potential code injection: ${match[0].slice(0, 100)}`,
         context: { pattern: pattern.source, match: match[0] },
       });
-      if (!globalPattern.global) break;
     }
   }
 

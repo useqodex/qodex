@@ -1,6 +1,6 @@
-import type { FailureFingerprint, PackageIdentity, TestCase } from "./types";
+import type { FailureFingerprint, PackageIdentity, TestCase } from "./contracts";
 
-const FINGERPRINT_SEPARATOR = "|||";
+const fingerprintSeparator = "|||";
 
 export function generateFailureFingerprint(
   testCase: TestCase,
@@ -12,7 +12,7 @@ export function generateFailureFingerprint(
 
   const normalizedMessage = normalizeFailureMessage(testCase.failure.message);
   const hash = hashString(
-    `${testCase.name}${FINGERPRINT_SEPARATOR}${testCase.failure.type}${FINGERPRINT_SEPARATOR}${normalizedMessage}`,
+    `${testCase.name}${fingerprintSeparator}${testCase.failure.type}${fingerprintSeparator}${normalizedMessage}`,
   );
 
   return {
@@ -58,7 +58,7 @@ export function updateFailureFingerprint(
 }
 
 export function generateFingerprintsFromTestRun(
-  testRun: import("./types").TestRun,
+  testRun: import("./contracts").TestRun,
   dependencies: PackageIdentity[] = [],
 ): FailureFingerprint[] {
   const fingerprints: FailureFingerprint[] = [];

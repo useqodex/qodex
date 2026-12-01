@@ -1,6 +1,6 @@
 // Qodex Governance - Multi-Repository Analysis
 
-import type { MultiRepoAnalysis, RepositoryCompliance } from "./types.js";
+import type { MultiRepoAnalysis, OrganizationCompliance, RepositoryCompliance } from "./types.js";
 import { MultiRepoAnalysisSchema } from "./types.js";
 
 /**
@@ -194,7 +194,7 @@ export function comparePolicyCompliance(repositories: RepositoryCompliance[]): {
  * Generate governance dashboard data
  */
 export function generateGovernanceDashboard(
-  orgCompliance: any, // OrganizationCompliance
+  orgCompliance: OrganizationCompliance,
   multiRepoAnalysis: MultiRepoAnalysis,
 ): {
   overview: {
@@ -289,13 +289,15 @@ export function generateGovernanceDashboard(
   }
 
   // Non-compliant repos
-  const nonCompliant = orgCompliance.repositories.filter((r: any) => r.summary.failed > 0);
+  const nonCompliant = orgCompliance.repositories.filter(
+    (repository) => repository.summary.failed > 0,
+  );
   if (nonCompliant.length > 0) {
     actionItems.push({
       priority: "high",
       title: "Fix Policy Violations",
       description: `${nonCompliant.length} repositories have policy violations`,
-      repositories: nonCompliant.map((r: any) => r.repository),
+      repositories: nonCompliant.map((repository) => repository.repository),
     });
   }
 

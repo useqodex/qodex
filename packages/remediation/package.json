@@ -17,19 +17,18 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "clean": "rm -rf dist coverage"
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('coverage',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@qodex/common": "file:../common",
     "@qodex/domain": "file:../domain",
-    "@qodex/updates": "file:../updates",
     "@qodex/risk": "file:../risk",
     "@qodex/sbom": "file:../sbom",
-    "zod": "^3.22.0"
+    "@qodex/updates": "file:../updates",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@qodex/tsconfig": "file:../tsconfig",
-    "typescript": "^5.8.0",
-    "vitest": "^3.2.0"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

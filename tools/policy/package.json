@@ -8,12 +8,17 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "check": "tsx src/index.ts",
+    "check-types": "tsc --noEmit",
     "clean": "node -e \"process.exit(0)\""
   },
   "engines": {
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "typescript": "^5.8.0"
+    "typescript": "^7.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.3"
   }
 }

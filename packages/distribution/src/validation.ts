@@ -1,23 +1,25 @@
 // Qodex Distribution - Validation
 
 import { execSync } from "node:child_process";
-import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, relative, basename, extname } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import {
-  type ValidationResult,
-  ValidationResultSchema,
-  type ArtifactMetadata,
   ArtifactMetadataSchema,
   type NpmPackageManifest,
   NpmPackageManifestSchema,
-  type DistributionChannel,
-  type ReleaseChannel,
-  type PackageType,
+  type ValidationResult,
+  ValidationResultSchema,
 } from "./types.js";
-import { z } from "zod";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+
+function getStringProperty(value: unknown, key: string): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const property = Reflect.get(value, key);
+  return typeof property === "string" ? property : undefined;
+}
 
 /**
  * Validate artifact metadata
@@ -38,35 +40,65 @@ export function validateArtifactMetadata(metadata: unknown): ValidationResult {
     }
 
     if (!artifact.version) {
-      checks.push({ name: "version", passed: false, severity: "error", message: "Missing version" });
+      checks.push({
+        name: "version",
+        passed: false,
+        severity: "error",
+        message: "Missing version",
+      });
     } else if (!/^\d+\.\d+\.\d+(-.+)?$/.test(artifact.version)) {
-      checks.push({ name: "version-format", passed: false, severity: "warning", message: "Version does not follow semver" });
+      checks.push({
+        name: "version-format",
+        passed: false,
+        severity: "warning",
+        message: "Version does not follow semver",
+      });
     } else {
       checks.push({ name: "version", passed: true, severity: "info" });
     }
 
     if (!artifact.license) {
-      checks.push({ name: "license", passed: false, severity: "warning", message: "Missing license" });
+      checks.push({
+        name: "license",
+        passed: false,
+        severity: "warning",
+        message: "Missing license",
+      });
     } else {
       checks.push({ name: "license", passed: true, severity: "info" });
     }
 
     if (!artifact.repository) {
-      checks.push({ name: "repository", passed: false, severity: "warning", message: "Missing repository URL" });
+      checks.push({
+        name: "repository",
+        passed: false,
+        severity: "warning",
+        message: "Missing repository URL",
+      });
     } else {
       checks.push({ name: "repository", passed: true, severity: "info" });
     }
 
     // Check integrity
     if (artifact.distributionChannels.includes("npm") && !artifact.integrity) {
-      checks.push({ name: "integrity", passed: false, severity: "warning", message: "Missing npm integrity hash" });
+      checks.push({
+        name: "integrity",
+        passed: false,
+        severity: "warning",
+        message: "Missing npm integrity hash",
+      });
     } else if (artifact.integrity) {
       checks.push({ name: "integrity", passed: true, severity: "info" });
     }
 
     // Check provenance
     if (!artifact.provenance) {
-      checks.push({ name: "provenance", passed: false, severity: "warning", message: "Missing build provenance" });
+      checks.push({
+        name: "provenance",
+        passed: false,
+        severity: "warning",
+        message: "Missing build provenance",
+      });
     } else {
       checks.push({ name: "provenance", passed: true, severity: "info" });
     }
@@ -80,11 +112,15 @@ export function validateArtifactMetadata(metadata: unknown): ValidationResult {
 
     // Check signatures
     if (artifact.signatures.length === 0) {
-      checks.push({ name: "signatures", passed: false, severity: "info", message: "No signatures" });
+      checks.push({
+        name: "signatures",
+        passed: false,
+        severity: "info",
+        message: "No signatures",
+      });
     } else {
       checks.push({ name: "signatures", passed: true, severity: "info" });
     }
-
   } catch (e) {
     checks.push({
       name: "schema-valid",
@@ -99,8 +135,8 @@ export function validateArtifactMetadata(metadata: unknown): ValidationResult {
 
   return ValidationResultSchema.parse({
     valid: errors === 0,
-    packageName: (metadata as any)?.name ?? "unknown",
-    version: (metadata as any)?.version ?? "unknown",
+    packageName: getStringProperty(metadata, "name") ?? "unknown",
+    version: getStringProperty(metadata, "version") ?? "unknown",
     checks,
     summary: { errors, warnings, info: checks.length - errors - warnings },
   });
@@ -119,7 +155,7 @@ export function validatePackageDirectory(
     allowedLicenses?: string[];
     checkBundleSize?: boolean;
     maxBundleSizeKB?: number;
-  } = {}
+  } = {},
 ): ValidationResult {
   const checks: ValidationResult["checks"] = [];
 
@@ -214,7 +250,7 @@ export function validatePackageDirectory(
       try {
         const coverage = JSON.parse(readFileSync(coveragePath, "utf-8"));
         const total = coverage.total;
-        if (total && total.lines && total.lines.pct >= (options.minCoverage ?? 80)) {
+        if (total?.lines && total.lines.pct >= (options.minCoverage ?? 80)) {
           checks.push({ name: "test-coverage", passed: true, severity: "info" });
         } else {
           checks.push({
@@ -225,10 +261,20 @@ export function validatePackageDirectory(
           });
         }
       } catch {
-        checks.push({ name: "test-coverage", passed: false, severity: "info", message: "Could not parse coverage" });
+        checks.push({
+          name: "test-coverage",
+          passed: false,
+          severity: "info",
+          message: "Could not parse coverage",
+        });
       }
     } else {
-      checks.push({ name: "test-coverage", passed: false, severity: "info", message: "No coverage data found" });
+      checks.push({
+        name: "test-coverage",
+        passed: false,
+        severity: "info",
+        message: "No coverage data found",
+      });
     }
   }
 
@@ -255,7 +301,12 @@ export function validatePackageDirectory(
         });
       }
     } catch {
-      checks.push({ name: "dependencies-audit", passed: false, severity: "info", message: "Could not run audit" });
+      checks.push({
+        name: "dependencies-audit",
+        passed: false,
+        severity: "info",
+        message: "Could not run audit",
+      });
     }
   }
 
@@ -268,12 +319,34 @@ export function validatePackageDirectory(
         stdio: "pipe",
         timeout: 60000,
       });
-      const licenses = JSON.parse(licenseOutput);
+      const licenses: unknown = JSON.parse(licenseOutput);
+      if (typeof licenses !== "object" || licenses === null || Array.isArray(licenses)) {
+        throw new Error("License checker returned an invalid response.");
+      }
       const disallowed: string[] = [];
-      for (const [, info] of Object.entries(licenses)) {
-        const lic = (info as any).licenses;
-        if (lic && !options.allowedLicenses!.includes(lic)) {
-          disallowed.push(lic);
+      for (const info of Object.values(licenses)) {
+        if (typeof info !== "object" || info === null || Array.isArray(info)) {
+          throw new Error("License checker returned an invalid package entry.");
+        }
+        const licenseValue = Reflect.get(info, "licenses");
+        let packageLicenses: string[];
+        if (typeof licenseValue === "string") {
+          packageLicenses = [licenseValue];
+        } else if (
+          Array.isArray(licenseValue) &&
+          licenseValue.every((license): license is string => typeof license === "string")
+        ) {
+          packageLicenses = licenseValue;
+        } else if (licenseValue === undefined || licenseValue === null) {
+          packageLicenses = [];
+        } else {
+          throw new Error("License checker returned an invalid license value.");
+        }
+
+        for (const license of packageLicenses) {
+          if (!options.allowedLicenses?.includes(license)) {
+            disallowed.push(license);
+          }
         }
       }
       if (disallowed.length === 0) {
@@ -287,7 +360,12 @@ export function validatePackageDirectory(
         });
       }
     } catch {
-      checks.push({ name: "licenses", passed: false, severity: "info", message: "Could not check licenses" });
+      checks.push({
+        name: "licenses",
+        passed: false,
+        severity: "info",
+        message: "Could not check licenses",
+      });
     }
   }
 
@@ -320,7 +398,12 @@ export function validatePackageDirectory(
         });
       }
     } else {
-      checks.push({ name: "bundle-size", passed: false, severity: "info", message: "No dist directory" });
+      checks.push({
+        name: "bundle-size",
+        passed: false,
+        severity: "info",
+        message: "No dist directory",
+      });
     }
   }
 
@@ -342,7 +425,7 @@ export function validatePackageDirectory(
 function createResult(
   packageName: string,
   version: string,
-  checks: ValidationResult["checks"]
+  checks: ValidationResult["checks"],
 ): ValidationResult {
   const errors = checks.filter((c) => !c.passed && c.severity === "error").length;
   const warnings = checks.filter((c) => !c.passed && c.severity === "warning").length;
@@ -362,22 +445,28 @@ function createResult(
  */
 export function validateReleaseResult(result: unknown): ValidationResult {
   const checks: ValidationResult["checks"] = [];
+  let version = "unknown";
 
   try {
-    const release = z.object({
-      success: z.boolean(),
-      version: z.string(),
-      tag: z.string(),
-      timestamp: z.string(),
-      packages: z.array(z.object({
-        name: z.string(),
+    const release = z
+      .object({
+        success: z.boolean(),
         version: z.string(),
-        channel: z.string(),
-        artifact: z.any(),
+        tag: z.string(),
+        timestamp: z.string(),
+        packages: z.array(
+          z.object({
+            name: z.string(),
+            version: z.string(),
+            channel: z.string(),
+            artifact: z.unknown(),
+            errors: z.array(z.string()),
+          }),
+        ),
         errors: z.array(z.string()),
-      })),
-      errors: z.array(z.string()),
-    }).parse(result);
+      })
+      .parse(result);
+    version = release.version;
 
     checks.push({ name: "schema-valid", passed: true, severity: "info" });
 
@@ -418,7 +507,6 @@ export function validateReleaseResult(result: unknown): ValidationResult {
     } else {
       checks.push({ name: "release-errors", passed: true, severity: "info" });
     }
-
   } catch (e) {
     checks.push({
       name: "schema-valid",
@@ -435,7 +523,7 @@ export function validateReleaseResult(result: unknown): ValidationResult {
   return ValidationResultSchema.parse({
     valid: errors === 0,
     packageName: "release",
-    version: (result as any)?.version ?? "unknown",
+    version,
     checks,
     summary: { errors, warnings, info },
   });

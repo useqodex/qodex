@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
+    "types": ["node"],
     "noImplicitAny": true,
     "strictNullChecks": true,
     "noUncheckedIndexedAccess": true,
@@ -18,21 +19,18 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "baseUrl": ".",
-    "ignoreDeprecations": "5.0",
     "paths": {
-      "@qodex/domain": ["packages/domain/dist/types"],
-      "@qodex/cli": ["packages/cli/dist/types"],
-      "@qodex/registry": ["packages/registry/dist/types"],
-      "@qodex/graph": ["packages/graph/dist/types"],
-      "@qodex/updates": ["packages/updates/dist/types"],
-      "@qodex/pr": ["packages/pr/dist/types"],
-      "@qodex/ci": ["packages/ci/dist/types"],
-      "@qodex/intelligence": ["packages/intelligence/dist/types"],
-      "@qodex/reporting": ["packages/reporting/dist"],
-      "@qodex/common": ["packages/common/dist/types"]
+      "@qodex/domain": ["./packages/domain/dist/types"],
+      "@qodex/cli": ["./packages/cli/dist/types"],
+      "@qodex/registry": ["./packages/registry/dist/types"],
+      "@qodex/graph": ["./packages/graph/dist/types"],
+      "@qodex/updates": ["./packages/updates/dist/types"],
+      "@qodex/pr": ["./packages/pr/dist/types"],
+      "@qodex/ci": ["./packages/ci/dist/types"],
+      "@qodex/intelligence": ["./packages/intelligence/dist/types"],
+      "@qodex/reporting": ["./packages/reporting/dist"],
+      "@qodex/common": ["./packages/common/dist/types"]
     }
   },
   "exclude": ["node_modules", "dist", "build", "coverage", ".next"]
 }
-

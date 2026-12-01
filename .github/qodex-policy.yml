@@ -1,0 +1,47 @@
+# Qodex Policy Configuration
+# This file defines organizational policies for dependency updates
+
+# Version pinning policy
+pinVersions: true
+
+# Allowed licenses (SPDX identifiers)
+allowlist:
+  - MIT
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - Unlicense
+  - CC0-1.0
+
+# Forbidden licenses
+forbiddenLicenses:
+  - GPL-3.0-only
+  - AGPL-3.0-only
+  - SSPL-1.0
+
+# Allowed registries
+allowedRegistries:
+  - https://registry.npmjs.org
+  - https://registry.yarnpkg.com
+
+# Cooldown period in days
+cooldownDays: 7
+
+# Grouping configuration
+grouping:
+  patchDevDeps: true
+  patchProdDeps: true
+  minor: true
+  major: false
+
+# Security settings
+requireSecurityApprovalForMajor: true
+securityTeam: "@org/security"
+
+# Monitoring
+enableFreshnessChecks: true
+freshnessThreshold: 80
+
+# License compliance
+licenseCompliance: true

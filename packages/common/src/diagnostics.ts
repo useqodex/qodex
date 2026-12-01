@@ -54,7 +54,7 @@ const defaultOptions: Required<DiagnosticsOptions> = {
  */
 function sanitizeDiagnostics(entry: LogEntry, sanitizeStackTraces: boolean): LogEntry {
   if (!sanitizeStackTraces) return entry;
-  
+
   const sanitized = { ...entry };
   if (sanitized.error) {
     sanitized.error = { ...sanitized.error, stack: undefined };

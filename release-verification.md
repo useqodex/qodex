@@ -78,6 +78,7 @@ Qodex uses npm's trusted publishing with OIDC. This means:
 - The provenance attestation is automatically generated
 
 To verify OIDC publishing:
+
 1. Check the workflow file `.github/workflows/release.yml` uses `id-token: write` and `attestations: write` permissions
 2. Verify the `npm publish --provenance` command is used
 3. Check the npm package page for the "Published from GitHub Actions" badge
@@ -85,6 +86,7 @@ To verify OIDC publishing:
 ## GPG Public Key
 
 The maintainer's GPG public key is available at:
+
 - GitHub: `https://github.com/<maintainer>.gpg`
 - Keyserver: `keys.openpgp.org` (search for `maintainer@qodex.dev`)
 

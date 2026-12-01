@@ -65,7 +65,8 @@ function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
       return;
     }
 
-    const part = patternParts[0]!;
+    const part = patternParts[0];
+    if (part === undefined) return;
     const remaining: string[] = patternParts.slice(1);
 
     if (part === "**") {

@@ -6,9 +6,8 @@
     "rootDir": "src",
     "declarationDir": "dist/types",
     "noEmit": false,
-    "baseUrl": "../..",
     "paths": {
-      "@qodex/common": ["packages/common/dist/types"]
+      "@qodex/common": ["./../../packages/common/dist/types"]
     }
   },
   "references": [
@@ -17,12 +16,9 @@
     { "path": "../graph" },
     { "path": "../updates" },
     { "path": "../reporting" },
+    { "path": "../intelligence" },
     { "path": "../common" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "*.test.ts"]
 }
-
-
-
-

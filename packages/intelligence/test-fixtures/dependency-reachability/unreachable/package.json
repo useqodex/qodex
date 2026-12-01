@@ -1,0 +1,4 @@
+{
+  "name": "unreachable-fixture",
+  "main": "./src/main.ts"
+}

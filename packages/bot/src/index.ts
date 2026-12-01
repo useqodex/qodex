@@ -1,14 +1,12 @@
 // Qodex Bot: Main entry point
 // Orchestrates Detector, Executor, and Gatekeeper
 
-import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
-import { runDetector, type DetectorOptions, type DetectorResult } from "./detector";
-import { runExecutor, type ExecutorOptionsExtended, type ExecutorInput, type ExecutorResult } from "./executor";
-import { runGatekeeper, type GatekeeperOptions, type GatekeeperCheck } from "./gatekeeper";
-import type { BotConfig } from "./shared/types";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
+import { Detector, type DetectorOptions, type DetectorResult, runDetector } from "./detector";
+import { type ExecutorInput, type ExecutorResult, runExecutor } from "./executor";
+import { type GatekeeperCheck, runGatekeeper } from "./gatekeeper";
+import type { BotConfig } from "./shared/types";
 
 export interface BotOrchestratorOptions {
   config: BotConfig;
@@ -36,7 +34,8 @@ export class BotOrchestrator {
     this.owner = options.owner;
     this.repo = options.repo;
     this.baseBranch = options.baseBranch;
-    this.diagnostics = options.diagnostics ?? createDiagnostics("bot:orchestrator", { minLevel: "info" });
+    this.diagnostics =
+      options.diagnostics ?? createDiagnostics("bot:orchestrator", { minLevel: "info" });
   }
 
   async runDetector(): Promise<DetectorResult> {
@@ -53,10 +52,11 @@ export class BotOrchestrator {
   }
 
   async runExecutor(input: ExecutorInput): Promise<ExecutorResult> {
-    this.diagnostics.info("Running executor phase", { updates: input.updates.length });
+    this.diagnostics.info("Running executor phase", {
+      metadata: { updates: input.updates.length },
+    });
 
-    const executorOptions: ExecutorOptionsExtended = {
-      config: this.config,
+    const executorOptions = {
       githubToken: this.githubToken,
       repository: `${this.owner}/${this.repo}`,
       owner: this.owner,
@@ -66,21 +66,20 @@ export class BotOrchestrator {
       diagnostics: this.diagnostics,
     };
 
-    return runExecutor({ ...executorOptions, input });
+    return runExecutor({ ...executorOptions, config: this.config, input });
   }
 
   async runGatekeeper(prNumber: number): Promise<GatekeeperCheck> {
-    this.diagnostics.info("Running gatekeeper phase", { prNumber });
+    this.diagnostics.info("Running gatekeeper phase", { metadata: { prNumber } });
 
-    const gatekeeperOptions: GatekeeperOptions = {
-      config: this.config,
+    const gatekeeperOptions = {
       githubToken: this.githubToken,
       owner: this.owner,
       repo: this.repo,
       diagnostics: this.diagnostics,
     };
 
-    return runGatekeeper(gatekeeperOptions, prNumber);
+    return runGatekeeper({ ...gatekeeperOptions, config: this.config }, prNumber);
   }
 
   async runFullCycle(): Promise<{
@@ -109,8 +108,18 @@ export class BotOrchestrator {
     const executorResult = await this.runExecutor(executorInput);
 
     if (!executorResult.success) {
-      this.diagnostics.error("Executor failed", { error: executorResult.error });
+      this.diagnostics.error("Executor failed", { metadata: { error: executorResult.error } });
       return { detector: detectorResult, executor: executorResult };
+    }
+
+    if (!this.config.dryRunDefault && executorResult.appliedUpdates.length > 0) {
+      const detector = new Detector({
+        config: this.config,
+        workingDirectory: this.workingDirectory,
+        githubToken: this.githubToken,
+        diagnostics: this.diagnostics,
+      });
+      await detector.updateCooldowns(executorResult.appliedUpdates);
     }
 
     // Phase 3: Gatekeeper (if PR was created)
@@ -119,11 +128,18 @@ export class BotOrchestrator {
       gatekeeperResult = await this.runGatekeeper(executorResult.prNumber);
     }
 
-    return {
+    const result: {
+      detector: DetectorResult;
+      executor: ExecutorResult;
+      gatekeeper?: GatekeeperCheck;
+    } = {
       detector: detectorResult,
       executor: executorResult,
-      gatekeeper: gatekeeperResult,
     };
+    if (gatekeeperResult) {
+      result.gatekeeper = gatekeeperResult;
+    }
+    return result;
   }
 }
 
@@ -178,7 +194,7 @@ export async function runBot(configPath?: string): Promise<void> {
   // Parse repository from environment or git remote
   let owner = process.env.GITHUB_REPOSITORY_OWNER || "";
   let repo = process.env.GITHUB_REPOSITORY_NAME || "";
-  let baseBranch = process.env.GITHUB_BASE_REF || "main";
+  const baseBranch = process.env.GITHUB_BASE_REF || "main";
 
   if (!owner || !repo) {
     // Try to get from git remote
@@ -190,13 +206,21 @@ export async function runBot(configPath?: string): Promise<void> {
         cwd: workingDirectory,
       });
       const match = stdout.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/);
-      if (match) {
-        owner = match[1];
-        repo = match[2];
+      const parsedOwner = match?.[1];
+      const parsedRepo = match?.[2];
+      if (parsedOwner && parsedRepo) {
+        owner = parsedOwner;
+        repo = parsedRepo;
       }
     } catch {
-      throw new Error("Could not determine repository owner/name. Set GITHUB_REPOSITORY_OWNER and GITHUB_REPOSITORY_NAME");
+      // Ignore error
     }
+  }
+
+  if (!owner || !repo) {
+    throw new Error(
+      "Could not determine repository owner/name. Set GITHUB_REPOSITORY_OWNER and GITHUB_REPOSITORY_NAME",
+    );
   }
 
   const orchestrator = new BotOrchestrator({

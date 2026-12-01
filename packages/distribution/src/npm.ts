@@ -1,21 +1,21 @@
 // Qodex Distribution - NPM Publishing
 
 import { execSync } from "node:child_process";
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCommandErrorDetails } from "./command-error.js";
 import {
-  type NpmPackageManifest,
-  NpmPackageManifestSchema,
   type ArtifactMetadata,
   ArtifactMetadataSchema,
+  type DistributionChannel,
+  type NpmPackageManifest,
+  NpmPackageManifestSchema,
+  type PackageType,
+  type ReleaseChannel,
   type ValidationResult,
   ValidationResultSchema,
-  type DistributionChannel,
-  type ReleaseChannel,
-  type PackageType,
 } from "./types.js";
-import { z } from "zod";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -29,7 +29,7 @@ export function generateNpmManifest(
     registry?: string;
     tag?: string;
     access?: "public" | "restricted";
-  } = {}
+  } = {},
 ): NpmPackageManifest {
   const manifest: NpmPackageManifest = {
     name: metadata.name,
@@ -45,16 +45,12 @@ export function generateNpmManifest(
     keywords: metadata.keywords,
     author: metadata.author,
     license: metadata.license,
-    repository: metadata.repository
-      ? { type: "git", url: metadata.repository }
-      : undefined,
+    repository: metadata.repository ? { type: "git", url: metadata.repository } : undefined,
     homepage: metadata.homepage,
     engines: metadata.engines,
     peerDependencies: metadata.peerDependencies,
     dependencies: metadata.dependencies,
-    devDependencies: options.includeDevDependencies
-      ? metadata.devDependencies
-      : undefined,
+    devDependencies: options.includeDevDependencies ? metadata.devDependencies : undefined,
     optionalDependencies: undefined,
     bundleDependencies: [],
     os: metadata.os,
@@ -68,21 +64,16 @@ export function generateNpmManifest(
   };
 
   // Remove undefined values
-  return NpmPackageManifestSchema.parse(
-    JSON.parse(JSON.stringify(manifest))
-  );
+  return NpmPackageManifestSchema.parse(JSON.parse(JSON.stringify(manifest)));
 }
 
 /**
  * Write package.json to directory
  */
-export function writePackageJson(
-  manifest: NpmPackageManifest,
-  targetDir: string
-): void {
+export function writePackageJson(manifest: NpmPackageManifest, targetDir: string): void {
   const pkgPath = join(targetDir, "package.json");
   mkdirSync(targetDir, { recursive: true });
-  writeFileSync(pkgPath, JSON.stringify(manifest, null, 2) + "\n");
+  writeFileSync(pkgPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 /**
@@ -95,7 +86,7 @@ export function validateNpmPackage(
     maxSizeMB?: number;
     requiredFiles?: string[];
     forbiddenPatterns?: RegExp[];
-  } = {}
+  } = {},
 ): ValidationResult {
   const checks: ValidationResult["checks"] = [];
   const pkgPath = join(packageDir, "package.json");
@@ -247,7 +238,7 @@ export function publishToNpm(
     registry?: string;
     dryRun?: boolean;
     provenance?: boolean;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const args = ["publish", packageDir];
 
@@ -264,11 +255,12 @@ export function publishToNpm(
       timeout: 120000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -285,7 +277,7 @@ export function createArtifactMetadata(
     signatures?: ArtifactMetadata["signatures"];
     provenance?: ArtifactMetadata["provenance"];
     sbom?: string;
-  } = {}
+  } = {},
 ): ArtifactMetadata {
   return ArtifactMetadataSchema.parse({
     name: manifest.name,
@@ -326,25 +318,23 @@ export function createArtifactMetadata(
 /**
  * Create artifact metadata from minimal info
  */
-export function createArtifactMetadataFromInfo(
-  info: {
-    name: string;
-    version: string;
-    type?: PackageType;
-    channel?: ReleaseChannel;
-    distributionChannels?: DistributionChannel[];
-    description?: string;
-    homepage?: string;
-    repository?: string;
-    license?: string;
-    keywords?: string[];
-    author?: NpmPackageManifest["author"];
-    files?: string[];
-    signatures?: ArtifactMetadata["signatures"];
-    provenance?: ArtifactMetadata["provenance"];
-    sbom?: string;
-  }
-): ArtifactMetadata {
+export function createArtifactMetadataFromInfo(info: {
+  name: string;
+  version: string;
+  type?: PackageType;
+  channel?: ReleaseChannel;
+  distributionChannels?: DistributionChannel[];
+  description?: string;
+  homepage?: string;
+  repository?: string;
+  license?: string;
+  keywords?: string[];
+  author?: NpmPackageManifest["author"];
+  files?: string[];
+  signatures?: ArtifactMetadata["signatures"];
+  provenance?: ArtifactMetadata["provenance"];
+  sbom?: string;
+}): ArtifactMetadata {
   return ArtifactMetadataSchema.parse({
     name: info.name,
     version: info.version,

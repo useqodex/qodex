@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  correlateDependenciesWithFailures,
-  extractDependencyChanges,
-} from "./dependency-correlation";
 import type {
   DependencyRecord,
   FailureFingerprint,
   PackageIdentity,
   TestCase,
   TestRun,
-} from "./types";
+} from "./contracts";
+import {
+  correlateDependenciesWithFailures,
+  extractDependencyChanges,
+} from "./dependency-correlation";
 
 describe("dependency-correlation", () => {
   const createTestRun = (tests: TestCase[]): TestRun => ({

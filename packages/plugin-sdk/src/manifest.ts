@@ -123,7 +123,7 @@ export const PluginManifestSchema = z.object({
       description: z.string().default(""),
       provides: z.array(z.string()).min(1),
       requires: z.array(z.string()).optional(),
-      configSchema: z.record(z.unknown()).optional(),
+      configSchema: z.record(z.string(), z.unknown()).optional(),
     }),
   ),
   permissions: z
@@ -152,9 +152,9 @@ export const PluginManifestSchema = z.object({
         .optional(),
     })
     .optional(),
-  configSchema: z.record(z.unknown()).optional(),
-  dependencies: z.record(z.string()).optional(),
-  peerDependencies: z.record(z.string()).optional(),
+  configSchema: z.record(z.string(), z.unknown()).optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
 });
 
 export type PluginManifest = z.infer<typeof PluginManifestSchema>;
@@ -264,13 +264,134 @@ export interface ValidatedPluginConfig<T extends PluginConfig = PluginConfig> {
   warnings: ValidationWarning[];
 }
 
+function isPluginConfig(value: unknown): value is PluginConfig {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isZodSchema<T extends PluginConfig>(
+  schema: z.ZodSchema<T> | Record<string, unknown>,
+): schema is z.ZodSchema<T> {
+  return typeof Reflect.get(schema, "safeParse") === "function";
+}
+
+function validateJsonSchemaValue(
+  value: unknown,
+  schema: Record<string, unknown>,
+  currentPath: string,
+  warnings: ValidationWarning[],
+): void {
+  const expectedType = schema.type;
+  const typeMatches =
+    typeof expectedType !== "string" ||
+    (expectedType === "object" && isPluginConfig(value)) ||
+    (expectedType === "array" && Array.isArray(value)) ||
+    (expectedType === "string" && typeof value === "string") ||
+    (expectedType === "number" && typeof value === "number") ||
+    (expectedType === "integer" && typeof value === "number" && Number.isInteger(value)) ||
+    (expectedType === "boolean" && typeof value === "boolean") ||
+    (expectedType === "null" && value === null);
+
+  if (!typeMatches) {
+    warnings.push({
+      path: currentPath,
+      message: `Expected ${String(expectedType)}.`,
+      code: "CONFIG_TYPE_INVALID",
+    });
+    return;
+  }
+
+  if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => Object.is(candidate, value))) {
+    warnings.push({
+      path: currentPath,
+      message: "Value is not one of the allowed options.",
+      code: "CONFIG_ENUM_INVALID",
+    });
+    return;
+  }
+
+  if (expectedType === "object" && isPluginConfig(value)) {
+    const required = Array.isArray(schema.required)
+      ? schema.required.filter((key): key is string => typeof key === "string")
+      : [];
+    for (const key of required) {
+      if (!Object.hasOwn(value, key)) {
+        warnings.push({
+          path: currentPath ? `${currentPath}.${key}` : key,
+          message: "Required property is missing.",
+          code: "CONFIG_REQUIRED_MISSING",
+        });
+      }
+    }
+
+    const properties = schema.properties;
+    if (isPluginConfig(properties)) {
+      for (const [key, propertySchema] of Object.entries(properties)) {
+        if (!Object.hasOwn(value, key)) continue;
+        if (!isPluginConfig(propertySchema)) {
+          warnings.push({
+            path: currentPath ? `${currentPath}.${key}` : key,
+            message: "Property schema must be an object.",
+            code: "CONFIG_SCHEMA_INVALID",
+          });
+          continue;
+        }
+        validateJsonSchemaValue(
+          value[key],
+          propertySchema,
+          currentPath ? `${currentPath}.${key}` : key,
+          warnings,
+        );
+      }
+
+      if (schema.additionalProperties === false) {
+        for (const key of Object.keys(value)) {
+          if (!Object.hasOwn(properties, key)) {
+            warnings.push({
+              path: currentPath ? `${currentPath}.${key}` : key,
+              message: "Additional property is not allowed.",
+              code: "CONFIG_ADDITIONAL_PROPERTY",
+            });
+          }
+        }
+      }
+    }
+  } else if (expectedType === "array" && Array.isArray(value)) {
+    const itemsSchema = schema.items;
+    if (!isPluginConfig(itemsSchema)) return;
+    value.forEach((item, index) => {
+      validateJsonSchemaValue(item, itemsSchema, `${currentPath}[${index}]`, warnings);
+    });
+  }
+}
+
 export function validatePluginConfig<T extends PluginConfig>(
   config: unknown,
-  schema?: z.ZodSchema<T>,
+  schema?: z.ZodSchema<T> | Record<string, unknown>,
 ): ValidatedPluginConfig<T> {
   const warnings: ValidationWarning[] = [];
 
   if (!schema) {
+    if (!isPluginConfig(config)) {
+      warnings.push({
+        path: "",
+        message: "Plugin configuration must be an object.",
+        code: "CONFIG_TYPE_INVALID",
+      });
+      return { config: {} as T, warnings };
+    }
+    return { config: config as T, warnings };
+  }
+
+  if (!isZodSchema(schema)) {
+    if (!isPluginConfig(config)) {
+      warnings.push({
+        path: "",
+        message: "Plugin configuration must be an object.",
+        code: "CONFIG_TYPE_INVALID",
+      });
+      return { config: {} as T, warnings };
+    }
+    validateJsonSchemaValue(config, schema, "", warnings);
     return { config: config as T, warnings };
   }
 

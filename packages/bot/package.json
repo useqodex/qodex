@@ -19,19 +19,19 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "@actions/core": "^1.11.1",
-    "@actions/github": "^6.0.0",
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
     "@qodex/common": "0.1.0",
     "@qodex/domain": "0.1.0",
     "@qodex/registry": "0.1.0",
-    "@qodex/updates": "0.1.0",
+    "@qodex/reporting": "0.1.0",
     "@qodex/risk": "0.1.0",
-    "@qodex/reporting": "0.1.0"
+    "@qodex/updates": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.8.0",
-    "vitest": "^3.2.0",
-    "esbuild": "^0.23.0"
+    "esbuild": "^0.28.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

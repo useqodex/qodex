@@ -1,3 +1,3 @@
-export { main } from "./cli";
-export { ExitCode } from "./exit-codes";
-export type { OutputFormat } from "./output";
+export { main } from "./cli.js";
+export { ExitCode } from "./exit-codes.js";
+export type { OutputFormat } from "./output.js";

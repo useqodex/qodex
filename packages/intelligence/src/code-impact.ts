@@ -1,6 +1,4 @@
 import type { PackageIdentity, RepositorySnapshot } from "@qodex/domain";
-import { parseFile } from "./import-parser";
-import { getImpactedTestFiles, mapDiffToSymbols } from "./symbol-mapper";
 import type {
   BreakingChange,
   CodeImpactAnalysis,
@@ -10,8 +8,10 @@ import type {
   GitDiffEntry,
   PackageImpact,
   TestImpact,
-} from "./types";
-import { defaultCodeIntelligenceConfig } from "./types";
+} from "./contracts";
+import { defaultCodeIntelligenceConfig } from "./contracts";
+import { parseFile } from "./import-parser";
+import { getImpactedTestFiles, mapDiffToSymbols } from "./symbol-mapper";
 
 export async function analyzeCodeImpact(
   diffEntries: GitDiffEntry[],

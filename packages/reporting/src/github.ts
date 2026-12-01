@@ -10,13 +10,13 @@ import type {
   Status,
 } from "./types.js";
 import {
-  CATEGORY_ICONS,
-  CATEGORY_LABELS,
-  SEVERITY_BADGES,
-  SEVERITY_ICONS,
-  SEVERITY_LABELS,
-  STATUS_ICONS,
-  STATUS_LABELS,
+  categoryIcons,
+  categoryLabels,
+  severityBadges,
+  severityIcons,
+  severityLabels,
+  statusIcons,
+  statusLabels,
 } from "./types.js";
 
 export class GitHubSummaryRenderer {
@@ -83,8 +83,8 @@ export class GitHubSummaryRenderer {
     this.addLine("## Result");
     this.addLine("");
 
-    const icon = STATUS_ICONS[report.status] || "";
-    const label = STATUS_LABELS[report.status] || report.status;
+    const icon = statusIcons[report.status] || "";
+    const label = statusLabels[report.status] || report.status;
     const badge = this.getStatusBadge(report.status);
 
     this.addLine(`**${badge} ${icon} ${label}**`);
@@ -163,7 +163,7 @@ export class GitHubSummaryRenderer {
       const status = finding.recommendation || "—";
 
       this.addLine(
-        `| ${pkg} | \`${finding.category}\` | ${SEVERITY_BADGES[finding.severity] || finding.severity} | \`${current}\` | \`${target}\` | ${change} | ${status} |`,
+        `| ${pkg} | \`${finding.category}\` | ${severityBadges[finding.severity] || finding.severity} | \`${current}\` | \`${target}\` | ${change} | ${status} |`,
       );
     }
 
@@ -200,8 +200,8 @@ export class GitHubSummaryRenderer {
     for (const [category, findings] of Object.entries(grouped)) {
       if (displayed >= this.options.maxFindings) break;
 
-      const icon = CATEGORY_ICONS[category as FindingCategory] || "📋";
-      const label = CATEGORY_LABELS[category as FindingCategory] || this.formatCategory(category);
+      const icon = categoryIcons[category as FindingCategory] || "📋";
+      const label = categoryLabels[category as FindingCategory] || this.formatCategory(category);
 
       this.addLine(`### ${icon} ${label}`);
       this.addLine("");
@@ -275,7 +275,7 @@ export class GitHubSummaryRenderer {
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const severityIcon = SEVERITY_ICONS[f.severity] || "";
+      const severityIcon = severityIcons[f.severity] || "";
       this.addLine(
         `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
       );
@@ -390,8 +390,8 @@ export class GitHubSummaryRenderer {
 
     const rows = findings.map((f) => [
       f.package || "—",
-      `${SEVERITY_ICONS[f.severity] || ""} ${SEVERITY_LABELS[f.severity]}`,
-      CATEGORY_LABELS[f.category] || f.category,
+      `${severityIcons[f.severity] || ""} ${severityLabels[f.severity]}`,
+      categoryLabels[f.category] || f.category,
       this.truncate(f.title, 80),
     ]);
 

@@ -1,0 +1,42 @@
+name: Qodex / Update Engine Maintenance
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  pull_request:
+    paths:
+      - ".github/qodex-cooldown.yml"
+      - ".github/qodex-group.yml"
+      - "packages/bot/**"
+      - "packages/updates/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-engine:
+    name: Test cooldown, grouping, and update planning
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Qodex packages
+        run: npm run build
+
+      - name: Test update strategy and planner
+        run: npm run test --workspace=@qodex/updates
+
+      - name: Test bot detector and cooldown behavior
+        run: npm run test --workspace=@qodex/bot

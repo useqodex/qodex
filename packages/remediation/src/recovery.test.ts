@@ -1,23 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { rollbackRemediation } from "./executor.js";
 import {
   attemptAutoRollback,
-  createRecoveryState,
-  generateRecoveryGuidance,
-  createRemediationRecoveryManager,
-  saveActionRecoveryPoint,
-  loadLatestRecoveryPoint,
-  listRecoveryPoints,
   clearRecoveryPoints,
+  createRecoveryState,
+  createRemediationRecoveryManager,
+  generateRecoveryGuidance,
+  listRecoveryPoints,
+  loadLatestRecoveryPoint,
+  saveActionRecoveryPoint,
 } from "./recovery.js";
-import { rollbackRemediation } from "./executor.js";
 import type {
+  ExecutionOptions,
+  RecoveryOptions,
+  RecoveryState,
   RemediationAction,
   RemediationExecutionResult,
   RemediationPlan,
-  RecoveryState,
-  RecoveryOptions,
 } from "./types.js";
 
 const testDir = "packages/remediation/test-recovery";
@@ -49,7 +50,9 @@ function createMockPlan(): RemediationPlan {
   };
 }
 
-function createMockExecutionResult(actions: any[]): RemediationExecutionResult {
+function createMockExecutionResult(
+  actions: RemediationExecutionResult["actions"],
+): RemediationExecutionResult {
   return {
     executionId: "exec-1",
     planId: "test-plan-1",
@@ -67,10 +70,13 @@ function createMockExecutionResult(actions: any[]): RemediationExecutionResult {
   };
 }
 
-function createMockAction(type: string, overrides: any = {}): RemediationAction {
+function createMockAction(
+  type: RemediationAction["type"],
+  overrides: Partial<RemediationAction> = {},
+): RemediationAction {
   return {
     actionId: `action-${type}-1`,
-    type: type as any,
+    type,
     targetPackage: { name: "test-package", registry: "npmjs" },
     currentVersion: "1.0.0",
     targetVersion: "2.0.0",
@@ -91,10 +97,10 @@ describe("Recovery - Rollback", () => {
       await fs.writeFile(
         path.join(testDir, "package.json"),
         JSON.stringify({ dependencies: { "test-package": "1.0.0" } }, null, 2),
-        "utf-8"
+        "utf-8",
       );
       const state = await createRecoveryState(action, testDir, "plan-1", "exec-1");
-      
+
       expect(state.actionId).toBe(action.actionId);
       expect(state.planId).toBe("plan-1");
       expect(state.executionId).toBe("exec-1");
@@ -108,17 +114,17 @@ describe("Recovery - Rollback", () => {
       await fs.writeFile(
         path.join(testDir, "config.json"),
         JSON.stringify({ key: "value" }, null, 2),
-        "utf-8"
+        "utf-8",
       );
       const state = await createRecoveryState(action, testDir, "plan-1", "exec-1");
-      
+
       expect(typeof state.canRollback).toBe("boolean");
     });
 
     it("handles missing files gracefully", async () => {
       const action = createMockAction("patch-manifest", { targetFile: "nonexistent.json" });
       const state = await createRecoveryState(action, testDir, "plan-1", "exec-1");
-      
+
       expect(state.canRollback).toBe(false);
     });
   });
@@ -139,16 +145,16 @@ describe("Recovery - Rollback", () => {
       const manager = createRemediationRecoveryManager();
       const action = createMockAction("update-dependency");
       const state = await createRecoveryState(action, testDir, "plan-1", "exec-1");
-      
+
       await saveActionRecoveryPoint(manager, action, state);
-      
+
       const points = await listRecoveryPoints(manager);
       expect(points.length).toBe(1);
       expect(points[0].id).toBe(`action-${action.actionId}`);
-      
+
       const latest = await loadLatestRecoveryPoint(manager);
       expect(latest?.state.actionId).toBe(action.actionId);
-      
+
       await clearRecoveryPoints(manager);
       const pointsAfter = await listRecoveryPoints(manager);
       expect(pointsAfter.length).toBe(0);
@@ -158,37 +164,47 @@ describe("Recovery - Rollback", () => {
   describe("attemptAutoRollback", () => {
     it("attempts rollback for successful actions", async () => {
       const plan = createMockPlan();
-      plan.actions = [
-        createMockAction("update-dependency"),
-        createMockAction("add-dependency"),
-      ];
-      
+      plan.actions = [createMockAction("update-dependency"), createMockAction("add-dependency")];
+
       // Create files for backup
       await fs.writeFile(
         path.join(testDir, "package.json"),
         JSON.stringify({ dependencies: { "test-package": "1.0.0" } }, null, 2),
-        "utf-8"
+        "utf-8",
       );
-      
-      const actionResults = [
-        { actionId: "action-update-dependency-1", success: true, recoveryState: await createRecoveryState(plan.actions[0], testDir, "plan-1", "exec-1") },
-        { actionId: "action-add-dependency-1", success: true, recoveryState: await createRecoveryState(plan.actions[1], testDir, "plan-1", "exec-1") },
+
+      const actionResults: RemediationExecutionResult["actions"] = [
+        {
+          actionId: "action-update-dependency-1",
+          success: true,
+          recoveryState: await createRecoveryState(plan.actions[0], testDir, "plan-1", "exec-1"),
+        },
+        {
+          actionId: "action-add-dependency-1",
+          success: true,
+          recoveryState: await createRecoveryState(plan.actions[1], testDir, "plan-1", "exec-1"),
+        },
       ];
-      
+
       const executionResult = createMockExecutionResult(actionResults);
-      
+
       const manager = createRemediationRecoveryManager();
       for (let i = 0; i < plan.actions.length; i++) {
-        await saveActionRecoveryPoint(manager, plan.actions[i], actionResults[i].recoveryState!);
+        const action = plan.actions[i];
+        const actionResult = actionResults[i];
+        if (!action || !actionResult?.recoveryState) {
+          throw new Error(`Missing recovery state for action ${i}.`);
+        }
+        await saveActionRecoveryPoint(manager, action, actionResult.recoveryState);
       }
-      
+
       const options: RecoveryOptions = {
         workingDirectory: testDir,
         recoveryManager: manager,
       };
-      
+
       const result = await attemptAutoRollback(executionResult, plan, options);
-      
+
       expect(result).toHaveProperty("success");
       expect(result).toHaveProperty("rolledBackActions");
       expect(result).toHaveProperty("failedRollbacks");
@@ -199,30 +215,39 @@ describe("Recovery - Rollback", () => {
     it("handles failed actions requiring manual intervention", async () => {
       const plan = createMockPlan();
       plan.actions = [createMockAction("update-dependency")];
-      
+
       // Create a file for backup
       await fs.writeFile(
         path.join(testDir, "package.json"),
         JSON.stringify({ dependencies: { "test-package": "1.0.0" } }, null, 2),
-        "utf-8"
+        "utf-8",
       );
-      
-      const actionResults = [
-        { actionId: "action-update-dependency-1", success: true, recoveryState: await createRecoveryState(plan.actions[0], testDir, "plan-1", "exec-1") },
+
+      const actionResults: RemediationExecutionResult["actions"] = [
+        {
+          actionId: "action-update-dependency-1",
+          success: true,
+          recoveryState: await createRecoveryState(plan.actions[0], testDir, "plan-1", "exec-1"),
+        },
       ];
-      
+
       const executionResult = createMockExecutionResult(actionResults);
-      
+
       const options: RecoveryOptions = {
         workingDirectory: testDir,
         recoveryManager: createRemediationRecoveryManager(),
       };
-      
+
       // Save recovery point for the failed action
-      await saveActionRecoveryPoint(options.recoveryManager, plan.actions[0], actionResults[0].recoveryState!);
-      
+      const action = plan.actions.at(0);
+      const actionResult = actionResults.at(0);
+      if (!action || !actionResult?.recoveryState) {
+        throw new Error("Missing recovery state for test action.");
+      }
+      await saveActionRecoveryPoint(options.recoveryManager, action, actionResult.recoveryState);
+
       const result = await attemptAutoRollback(executionResult, plan, options);
-      
+
       // The function may not require manual intervention if it can rollback
       expect(typeof result.requiresManualIntervention).toBe("boolean");
     });
@@ -231,19 +256,27 @@ describe("Recovery - Rollback", () => {
   describe("generateRecoveryGuidance", () => {
     it("generates guidance for successful actions with recovery", () => {
       const actionResults = [
-        { actionId: "action-1", success: true, recoveryState: { canRollback: true, backupPaths: ["/backup/1"] } as RecoveryState },
-        { actionId: "action-2", success: true, recoveryState: { canRollback: false, backupPaths: [] } as RecoveryState },
+        {
+          actionId: "action-1",
+          success: true,
+          recoveryState: { canRollback: true, backupPaths: ["/backup/1"] } as RecoveryState,
+        },
+        {
+          actionId: "action-2",
+          success: true,
+          recoveryState: { canRollback: false, backupPaths: [] } as RecoveryState,
+        },
       ];
-      
+
       const executionResult = createMockExecutionResult(actionResults);
       const plan = createMockPlan();
       plan.actions = [
         createMockAction("update-dependency", { actionId: "action-1", estimatedImpact: "high" }),
         createMockAction("add-dependency", { actionId: "action-2", estimatedImpact: "medium" }),
       ];
-      
+
       const guidance = generateRecoveryGuidance(executionResult, plan);
-      
+
       expect(guidance.canAutoRollback).toBe(false);
       expect(guidance.autoRollbackActions).toContain("action-1");
       expect(guidance.manualRecoveryActions.length).toBe(1);
@@ -251,16 +284,14 @@ describe("Recovery - Rollback", () => {
     });
 
     it("includes failed actions in manual recovery", () => {
-      const actionResults = [
-        { actionId: "action-1", success: false, recoveryState: undefined },
-      ];
-      
+      const actionResults = [{ actionId: "action-1", success: false, recoveryState: undefined }];
+
       const executionResult = createMockExecutionResult(actionResults);
       const plan = createMockPlan();
       plan.actions = [createMockAction("update-dependency", { actionId: "action-1" })];
-      
+
       const guidance = generateRecoveryGuidance(executionResult, plan);
-      
+
       expect(guidance.warnings.length).toBeGreaterThan(0);
       expect(guidance.manualRecoveryActions.length).toBe(1);
       expect(guidance.manualRecoveryActions[0].actionId).toBe("action-1");
@@ -273,18 +304,18 @@ describe("Recovery - Rollback", () => {
       await fs.writeFile(
         path.join(testDir, "package.json"),
         JSON.stringify({ dependencies: { "test-package": "2.0.0" } }, null, 2),
-        "utf-8"
+        "utf-8",
       );
-      
+
       // Create backup
       const backupDir = path.join(testDir, ".backups");
       await fs.mkdir(backupDir, { recursive: true });
       await fs.writeFile(
         path.join(backupDir, "package.json.backup"),
         JSON.stringify({ dependencies: { "test-package": "1.0.0" } }, null, 2),
-        "utf-8"
+        "utf-8",
       );
-      
+
       const executionResult = createMockExecutionResult([
         {
           actionId: "action-1",
@@ -298,9 +329,12 @@ describe("Recovery - Rollback", () => {
           },
         },
       ]);
-      
-      const result = await rollbackRemediation(executionResult, { workingDirectory: testDir } as any);
-      
+
+      const options: ExecutionOptions = {
+        workingDirectory: testDir,
+      };
+      const result = await rollbackRemediation(executionResult, options);
+
       expect(result).toHaveProperty("success");
       expect(result).toHaveProperty("error");
     });

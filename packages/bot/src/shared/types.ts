@@ -1,5 +1,13 @@
 // Shared types for Qodex Bot
 
+export interface DetectorOptions {
+  config: BotConfig;
+  workingDirectory: string;
+  githubToken: string;
+  cooldownStorePath?: string;
+  diagnostics?: import("@qodex/common/diagnostics").Diagnostics;
+}
+
 export interface BotConfig {
   githubApp: {
     appId: string;
@@ -36,6 +44,7 @@ export interface DetectorUpdate {
   currentVersion: string;
   latestVersion: string;
   updateType: "patch" | "minor" | "major" | "security";
+  repository?: string;
   severity?: "critical" | "high" | "moderate" | "low";
   advisoryIds?: string[];
   registrySource: string;
@@ -56,6 +65,14 @@ export interface ExecutorResult {
   appliedUpdates: DetectorUpdate[];
   failedUpdates: Array<{ update: DetectorUpdate; error: string }>;
   error?: string;
+}
+
+export interface GatekeeperOptions {
+  config: BotConfig;
+  githubToken: string;
+  owner: string;
+  repo: string;
+  diagnostics?: import("@qodex/common/diagnostics").Diagnostics;
 }
 
 export interface GatekeeperCheck {
@@ -90,4 +107,20 @@ export interface CooldownEntry {
   lastUpdate: string;
   version: string;
   nextEligibleDate: string;
+}
+
+export interface ExecutorOptionsExtended {
+  githubToken: string;
+  repository: string;
+  owner: string;
+  repo: string;
+  baseBranch: string;
+  workingDirectory?: string;
+  dryRun?: boolean;
+  frozenLockfile?: boolean;
+  stopOnError?: boolean;
+  timeoutMs?: number;
+  cancellationToken?: unknown;
+  isolatedWorkspace?: boolean;
+  planId?: string;
 }

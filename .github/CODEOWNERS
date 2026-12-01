@@ -1,0 +1,25 @@
+# Qodex CODEOWNERS
+# Dependency ownership mapping
+
+# Root package files
+package.json @qodex/core-maintainers
+pnpm-lock.yaml @qodex/core-maintainers
+yarn.lock @qodex/core-maintainers
+package-lock.json @qodex/core-maintainers
+
+# GitHub workflows
+.github/workflows/ @qodex/platform-team
+
+# Documentation
+*.md @qodex/docs-team
+
+# Security-related
+.github/qodex-*.yml @qodex/security-team
+
+# Monorepo packages (adjust as needed)
+packages/*/package.json @qodex/core-maintainers
+packages/*/pnpm-lock.yaml @qodex/core-maintainers
+
+# CI/CD configuration
+.github/dependabot.yml @qodex/platform-team
+.github/renovate.json @qodex/platform-team

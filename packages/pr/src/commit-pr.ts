@@ -1,6 +1,5 @@
 // Commit and PR creation
 
-import type { RestEndpointMethodTypes } from "@octokit/plugin-rest-endpoint-methods";
 import type { Octokit } from "@octokit/rest";
 import type {
   CommitOptions,
@@ -157,7 +156,7 @@ export async function updatePullRequest(
   pullNumber: number,
   options: Partial<PrCreationOptions>,
 ): Promise<PrResult> {
-  type UpdateParams = RestEndpointMethodTypes["pulls"]["update"]["parameters"];
+  type UpdateParams = Parameters<typeof octokit.rest.pulls.update>[0];
 
   const updateParams: UpdateParams = {
     owner,

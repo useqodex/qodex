@@ -1,6 +1,6 @@
 // pnpm execution backend
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export interface PnpmExecutionOptions extends BackendExecutionOptions {
   // pnpm-specific options

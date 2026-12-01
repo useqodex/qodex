@@ -5,17 +5,9 @@ import type {
   TestRun,
   TestStatus,
   TestSuite,
-} from "./types";
+} from "./contracts";
 
-const _STATUS_MAP: Record<string, TestStatus> = {
-  passed: "passed",
-  failed: "failed",
-  error: "error",
-  skipped: "skipped",
-  failure: "failed",
-};
-
-const CATEGORY_PATTERNS: Array<{ pattern: RegExp; category: FailureCategory }> = [
+const categoryPatterns: Array<{ pattern: RegExp; category: FailureCategory }> = [
   { pattern: /assert/i, category: "assertion" },
   { pattern: /timeout/i, category: "timeout" },
   { pattern: /setup/i, category: "setup" },
@@ -25,7 +17,7 @@ const CATEGORY_PATTERNS: Array<{ pattern: RegExp; category: FailureCategory }> =
 
 function categorizeFailure(message: string, type: string): FailureCategory {
   const combined = `${message} ${type}`.toLowerCase();
-  for (const { pattern, category } of CATEGORY_PATTERNS) {
+  for (const { pattern, category } of categoryPatterns) {
     if (pattern.test(combined)) return category;
   }
   return "unknown";

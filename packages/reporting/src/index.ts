@@ -76,9 +76,9 @@ export {
 // Dependency Dashboard renderer
 export {
   createDashboardSection,
-  DASHBOARD_SECTIONS,
   DashboardRenderer,
   type DashboardRendererOptions,
+  dashboardSections,
   renderDashboard,
 } from "./dashboard.js";
 // GitHub Job Summary renderer
@@ -98,7 +98,7 @@ export {
   type MCPResponse,
   type MCPSummary,
   reportToMCPResponse,
-  SEVERITY_ORDER,
+  severityOrder,
   sortFindings,
 } from "./mcp.js";
 // PR Comment renderer

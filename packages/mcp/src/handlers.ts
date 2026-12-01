@@ -1,5 +1,17 @@
 // Qodex MCP Server - Tool handlers calling into Qodex packages
 
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import {
+  classifyInfrastructureSignals,
+  computeTestDiff,
+  FlakyTestDetector,
+  parseGitHubWorkflowLog,
+  parseJUnitXml,
+} from "@qodex/ci";
+import { computeObjectHash } from "@qodex/common/hash";
 import type {
   CiFinding,
   DependencyRecord,
@@ -7,17 +19,33 @@ import type {
   RiskFinding,
   RiskSeverity,
   UpdatePlan,
-  UpdateResult,
 } from "@qodex/domain";
+import { DependencyGraph } from "@qodex/graph";
 import type {
   AffectedSymbol,
   CodeSymbol,
   FileClassification,
   TestRelationship,
 } from "@qodex/intelligence";
+import {
+  analyzeCodeImpact,
+  classifyFile,
+  findTestRelationships,
+  isTestFile,
+  mapDiffToSymbols,
+  parseFile,
+  parseGitDiff,
+} from "@qodex/intelligence";
+import { discoverDependencies, NpmRegistryClient } from "@qodex/registry";
 import type { DependencyChange, ReviewContext } from "@qodex/review";
+import { runReview } from "@qodex/review";
+import { defaultPolicies, defaultRiskConfig, PolicyEvaluator, RiskEngine } from "@qodex/risk";
+import { MutationApprovalStore } from "./mutation-approval.js";
 import type { CiAnalyzeResponse, McpToolResult } from "./types.js";
-import { computeObjectHash } from "@qodex/common/hash";
+import { createUpdatePlan, executeApprovedUpdatePlan } from "./update-service.js";
+
+const mutationApprovals = new MutationApprovalStore();
+const execFileAsync = promisify(execFile);
 
 interface BaseHandlerInput {
   rootPath: string;
@@ -25,7 +53,7 @@ interface BaseHandlerInput {
 }
 
 // Allowed registry hosts - only npm registry by default
-const ALLOWED_REGISTRY_HOSTS = ["registry.npmjs.org", "registry.yarnpkg.com"];
+const allowedRegistryHosts = ["registry.npmjs.org", "registry.yarnpkg.com"];
 
 /**
  * Validates a registry URL to prevent SSRF attacks.
@@ -50,7 +78,9 @@ function validateRegistryUrl(registryUrl: string): string {
     // Block private IP ranges (RFC 1918)
     const ipv4 = hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (ipv4) {
-      const [, a, b] = ipv4.map(Number);
+      const [, aStr, bStr] = ipv4;
+      const a = Number(aStr);
+      const b = Number(bStr);
       // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
       if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
         throw new Error("Private IP registry URLs are not allowed");
@@ -76,8 +106,10 @@ function validateRegistryUrl(registryUrl: string): string {
     }
 
     // Only allow known registry hosts
-    if (!ALLOWED_REGISTRY_HOSTS.includes(hostname)) {
-      throw new Error(`Registry host '${hostname}' is not allowed. Allowed: ${ALLOWED_REGISTRY_HOSTS.join(", ")}`);
+    if (!allowedRegistryHosts.includes(hostname)) {
+      throw new Error(
+        `Registry host '${hostname}' is not allowed. Allowed: ${allowedRegistryHosts.join(", ")}`,
+      );
     }
 
     return registryUrl;
@@ -166,13 +198,11 @@ export interface MutationApprovalHandlerInput {
   reason?: string;
 }
 
-function getVersion(record: DependencyRecord): string | undefined {
+function _getVersion(record: DependencyRecord): string | undefined {
   return record.resolvedVersion ?? record.currentVersion ?? record.requestedRange;
 }
 
 async function handleScan(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { discoverDependencies } = await import("@qodex/registry");
-  const { DependencyGraph } = await import("@qodex/graph");
   const result = discoverDependencies({ startPath: input.rootPath });
 
   const graph = DependencyGraph.fromRecords(result.records);
@@ -205,7 +235,6 @@ async function handleScan(input: BaseHandlerInput): Promise<McpToolResult> {
 }
 
 async function handleInspect(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { NpmRegistryClient } = await import("@qodex/registry");
   const packageName = input.packageName as string;
   const registry = input.registry as string | undefined;
   const validatedRegistry = registry ? validateRegistryUrl(registry) : "https://registry.npmjs.org";
@@ -239,8 +268,6 @@ async function handleInspect(input: BaseHandlerInput): Promise<McpToolResult> {
 }
 
 async function handleGraph(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { discoverDependencies } = await import("@qodex/registry");
-  const { DependencyGraph } = await import("@qodex/graph");
   const result = discoverDependencies({ startPath: input.rootPath });
   const graph = DependencyGraph.fromRecords(result.records);
 
@@ -338,7 +365,6 @@ function toDot(
 }
 
 async function handleVersions(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { NpmRegistryClient } = await import("@qodex/registry");
   const packageName = input.packageName as string;
   const currentVersion = input.currentVersion as string;
   const registry = input.registry as string | undefined;
@@ -373,133 +399,47 @@ async function handleVersions(input: BaseHandlerInput): Promise<McpToolResult> {
 }
 
 async function handlePlanUpdate(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { discoverDependencies } = await import("@qodex/registry");
-  const { generateUpdatePlan, defaultStrategyConfig, resolveTargetVersion, filterCandidates } =
-    await import("@qodex/updates");
-  const { NpmRegistryClient } = await import("@qodex/registry");
-
   const exclude = input.exclude as string[] | undefined;
   const includeDev = input.includeDev as boolean | undefined;
   const strategy = input.strategy as "patch" | "minor" | "major" | "latest" | undefined;
   const dryRun = input.dryRun as boolean | undefined;
-
-  const discovery = discoverDependencies({ startPath: input.rootPath });
-  const client = new NpmRegistryClient();
-
-  const candidates = await Promise.all(
-    discovery.records
-      .filter((r) => r.dependencyType === "direct")
-      .filter((r) => !exclude?.includes(r.identity.name))
-      .filter((r) => includeDev !== false || r.dependencyType !== "development")
-      .map(async (record) => {
-        const metadata = await client.getPackageMetadata(record.identity.name);
-        if (!metadata) return null;
-        const versions = Object.keys(metadata.versions).sort();
-        const targetVersion = resolveTargetVersion(
-          getVersion(record) || "",
-          versions,
-          strategy || "latest",
-        );
-        if (!targetVersion || targetVersion === getVersion(record)) return null;
-        return {
-          packageIdentity: record.identity,
-          currentVersion: getVersion(record) || "",
-          targetVersion,
-          updateType: "patch" as const,
-          releaseChannel: "stable" as const,
-          registrySource: "npm",
-          releaseMetadata: {
-            version: targetVersion,
-            deprecated: false,
-            deprecationDate: undefined,
-          },
-          eligibility: "eligible" as const,
-          exclusionReasons: [],
-        };
-      }),
-  );
-
-  const validCandidates = candidates.filter((c): c is NonNullable<typeof c> => c !== null);
-  const config = defaultStrategyConfig();
-  config.strategy = strategy || "latest";
-  config.excludePackages = exclude || [];
-  const filtered = filterCandidates(validCandidates, config);
-
-  const snapshot: RepositorySnapshot = {
-    path: input.rootPath,
-    digest: computeObjectHash({ path: input.rootPath }),
-    capturedAt: new Date().toISOString(),
-  };
-
-  const plan = generateUpdatePlan(filtered, snapshot, "0.1.0", undefined);
+  const plan = await createUpdatePlan({
+    rootPath: input.rootPath,
+    strategy,
+    exclude,
+    includeDev,
+  });
+  const approval = mutationApprovals.create(input.rootPath, plan);
 
   return {
     success: true,
     data: {
-      plan: {
-        updates: plan.updates.map((u) => ({
-          packageName: u.packageIdentity.name,
-          currentVersion: u.fromVersion,
-          targetVersion: u.toVersion,
-          type: u.updateType,
-          isDirect: true,
-          isDevDependency: u.packageIdentity.name.includes("dev"),
-        })),
-        conflicts: plan.conflicts,
-        grouped: plan.groups.length > 0,
-      },
+      plan,
+      approvalId: approval.approvalId,
+      planDigest: approval.planDigest,
       dryRun: dryRun ?? true,
     },
   };
 }
 
 async function handleExecuteUpdate(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { executeUpdatePlan } = await import("@qodex/updates");
-  const planInput = input.plan as {
-    updates: Array<{ packageName: string; targetVersion: string }>;
-  };
+  const approvalId = input.approvalId as string | undefined;
+  const plan = input.plan as UpdatePlan | undefined;
+  if (!approvalId || !plan) {
+    return {
+      success: false,
+      error: "approvalId and canonical plan are required",
+    };
+  }
 
-  // Convert simplified plan input to full UpdatePlan
-  const now = new Date().toISOString();
-  const plan: UpdatePlan = {
-    planId: `plan-${Date.now()}`,
-    schemaVersion: "1.0.0",
-    engineVersion: "0.1.0",
-    repositorySnapshot: {
-      path: input.rootPath,
-      digest: computeObjectHash({ path: input.rootPath }),
-      capturedAt: now,
-    },
-    policyVersion: undefined,
-    generatedAt: now,
-    updates: planInput.updates.map((u) => ({
-      packageIdentity: {
-        ecosystem: "npm",
-        registry: "https://registry.npmjs.org",
-        namespace: undefined,
-        name: u.packageName,
-        source: "npm",
-        canonicalId: u.packageName,
-      },
-      fromVersion: "",
-      toVersion: u.targetVersion,
-      updateType: "patch",
-      executionBackend: "npm",
-      evidence: [],
-      riskReferences: [],
-      requiresApproval: false,
-    })),
-    groups: [],
-    conflicts: [],
-    exclusions: [],
-    warnings: [],
-    validationRequirements: [],
-  };
+  if (!mutationApprovals.consume(approvalId, input.rootPath, plan)) {
+    return {
+      success: false,
+      error: "Update plan was not approved, was modified, belongs to another root, or expired",
+    };
+  }
 
-  const result: UpdateResult = await executeUpdatePlan(plan, {
-    workingDirectory: input.rootPath,
-    dryRun: false,
-  });
+  const result = await executeApprovedUpdatePlan(input.rootPath, plan);
 
   return {
     success: true,
@@ -520,10 +460,6 @@ async function handleExecuteUpdate(input: BaseHandlerInput): Promise<McpToolResu
 }
 
 async function handleRiskScan(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { discoverDependencies } = await import("@qodex/registry");
-  const { RiskEngine, defaultRiskConfig } = await import("@qodex/risk");
-  const { NpmRegistryClient } = await import("@qodex/registry");
-
   const includeTransitive = input.includeTransitive as boolean | undefined;
   const severityThreshold = input.severityThreshold as
     | "critical"
@@ -540,7 +476,7 @@ async function handleRiskScan(input: BaseHandlerInput): Promise<McpToolResult> {
 
   const snapshot: RepositorySnapshot = {
     path: input.rootPath,
-    digest: computeContentHash({ path: input.rootPath, records: discovery.records }),
+    digest: computeObjectHash({ path: input.rootPath, records: discovery.records }),
     capturedAt: new Date().toISOString(),
   };
 
@@ -578,12 +514,6 @@ async function handleRiskScan(input: BaseHandlerInput): Promise<McpToolResult> {
 }
 
 async function handleCiAnalyze(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { parseJUnitXml } = await import("@qodex/ci");
-  const { parseGitHubWorkflowLog } = await import("@qodex/ci");
-  const { classifyInfrastructureSignals } = await import("@qodex/ci");
-  const { computeTestDiff } = await import("@qodex/ci");
-  const { FlakyTestDetector } = await import("@qodex/ci");
-
   const _rootPath = input.rootPath as string;
   const _workflowRunId = input.workflowRunId as string | undefined;
   const logsPath = input.logsPath as string | undefined;
@@ -598,8 +528,7 @@ async function handleCiAnalyze(input: BaseHandlerInput): Promise<McpToolResult> 
 
     let workflowLog = null;
     if (logsPathValue) {
-      const fs = await import("node:fs/promises");
-      const logContent = await fs.readFile(logsPathValue, "utf-8");
+      const logContent = await readFile(logsPathValue, "utf-8");
       workflowLog = parseGitHubWorkflowLog(logContent);
     }
 
@@ -607,17 +536,15 @@ async function handleCiAnalyze(input: BaseHandlerInput): Promise<McpToolResult> 
     let candidateTestRun = null;
 
     if (junitPathsValue && junitPathsValue.length >= 2) {
-      const fs = await import("node:fs/promises");
       const baselinePath = junitPathsValue[0] as string;
       const candidatePath = junitPathsValue[1] as string;
-      const baselineXml = await fs.readFile(baselinePath, "utf-8");
-      const candidateXml = await fs.readFile(candidatePath, "utf-8");
+      const baselineXml = await readFile(baselinePath, "utf-8");
+      const candidateXml = await readFile(candidatePath, "utf-8");
       baselineTestRun = parseJUnitXml(baselineXml);
       candidateTestRun = parseJUnitXml(candidateXml);
     } else if (junitPathsValue && junitPathsValue.length === 1) {
-      const fs = await import("node:fs/promises");
       const candidatePath = junitPathsValue[0] as string;
-      const candidateXml = await fs.readFile(candidatePath, "utf-8");
+      const candidateXml = await readFile(candidatePath, "utf-8");
       candidateTestRun = parseJUnitXml(candidateXml);
     }
 
@@ -712,9 +639,6 @@ async function handleCiAnalyze(input: BaseHandlerInput): Promise<McpToolResult> 
 }
 
 async function handleReview(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { runReview } = await import("@qodex/review");
-  const { discoverDependencies } = await import("@qodex/registry");
-
   const baseCommit = input.baseCommit as string;
   const headCommit = input.headCommit as string;
   const dependencyChanges = (input.dependencyChanges as DependencyChange[] | undefined) || [];
@@ -732,7 +656,7 @@ async function handleReview(input: BaseHandlerInput): Promise<McpToolResult> {
     diffEntries: [],
     repositorySnapshot: {
       path: input.rootPath,
-      digest: computeContentHash({ path: input.rootPath, baseCommit, headCommit }),
+      digest: computeObjectHash({ path: input.rootPath, baseCommit, headCommit }),
       capturedAt: new Date().toISOString(),
     },
   };
@@ -742,18 +666,13 @@ async function handleReview(input: BaseHandlerInput): Promise<McpToolResult> {
 }
 
 async function handlePolicyEvaluate(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { RiskEngine, defaultRiskConfig } = await import("@qodex/risk");
-  const { PolicyEvaluator, defaultPolicies } = await import("@qodex/risk");
-  const { discoverDependencies } = await import("@qodex/registry");
-  const { NpmRegistryClient } = await import("@qodex/registry");
-
   const discovery = discoverDependencies({ startPath: input.rootPath });
   const _client = new NpmRegistryClient();
   const engine = new RiskEngine(defaultRiskConfig());
 
   const snapshot: RepositorySnapshot = {
     path: input.rootPath,
-    digest: computeContentHash({ path: input.rootPath, records: discovery.records }),
+    digest: computeObjectHash({ path: input.rootPath, records: discovery.records }),
     capturedAt: new Date().toISOString(),
   };
 
@@ -785,12 +704,6 @@ async function handlePolicyEvaluate(input: BaseHandlerInput): Promise<McpToolRes
 }
 
 async function handleIntelligenceScan(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { parseGitDiff } = await import("@qodex/intelligence");
-  const { classifyFile, findTestRelationships, isTestFile, parseFile } = await import(
-    "@qodex/intelligence"
-  );
-  const { analyzeCodeImpact, mapDiffToSymbols } = await import("@qodex/intelligence");
-
   const rootPath = input.rootPath as string;
   const baseCommit = input.baseCommit as string | undefined;
   const headCommit = input.headCommit as string | undefined;
@@ -798,9 +711,6 @@ async function handleIntelligenceScan(input: BaseHandlerInput): Promise<McpToolR
   try {
     let diffContent = "";
     if (baseCommit && headCommit) {
-      const { execFile } = await import("node:child_process");
-      const { promisify } = await import("node:util");
-      const execFileAsync = promisify(execFile);
       const { stdout } = await execFileAsync("git", ["diff", baseCommit, headCommit, "--"], {
         cwd: rootPath,
       });
@@ -815,9 +725,6 @@ async function handleIntelligenceScan(input: BaseHandlerInput): Promise<McpToolR
     const diffEntries = parseGitDiff(diffContent);
 
     const fileContents = new Map<string, string>();
-    const { readFile } = await import("node:fs/promises");
-    const { resolve } = await import("node:path");
-
     for (const entry of diffEntries) {
       const filePath = resolve(rootPath, entry.filePath);
       try {
@@ -898,81 +805,35 @@ async function handleIntelligenceScan(input: BaseHandlerInput): Promise<McpToolR
 }
 
 async function handleMutationApproval(input: BaseHandlerInput): Promise<McpToolResult> {
-  const { executeUpdatePlan } = await import("@qodex/updates");
-  const planInput = input.plan as {
-    updates: Array<{ packageName: string; targetVersion: string }>;
-  };
+  const approvalId = input.approvalId as string | undefined;
+  const plan = input.plan as UpdatePlan | undefined;
   const action = input.action as "approve" | "reject";
   const reason = input.reason as string | undefined;
 
-  if (action === "reject") {
-    return {
-      success: true,
-      data: {
-        approved: false,
-        reason: reason || "Update rejected by user",
-        executed: [],
-        failed: [],
-      },
-    };
+  if (!approvalId || !plan) {
+    return { success: false, error: "approvalId and canonical plan are required" };
   }
 
-  // Convert simplified plan input to full UpdatePlan
-  const now = new Date().toISOString();
-  const plan: UpdatePlan = {
-    planId: `plan-${Date.now()}`,
-    schemaVersion: "1.0.0",
-    engineVersion: "0.1.0",
-    repositorySnapshot: {
-      path: input.rootPath,
-      digest: computeContentHash({ path: input.rootPath, updates: planInput.updates }),
-      capturedAt: now,
-    },
-    policyVersion: undefined,
-    generatedAt: now,
-    updates: planInput.updates.map((u) => ({
-      packageIdentity: {
-        ecosystem: "npm",
-        registry: "https://registry.npmjs.org",
-        namespace: undefined,
-        name: u.packageName,
-        source: "npm",
-        canonicalId: u.packageName,
-      },
-      fromVersion: "",
-      toVersion: u.targetVersion,
-      updateType: "patch",
-      executionBackend: "npm",
-      evidence: [],
-      riskReferences: [],
-      requiresApproval: false,
-    })),
-    groups: [],
-    conflicts: [],
-    exclusions: [],
-    warnings: [],
-    validationRequirements: [],
-  };
+  const valid =
+    action === "reject"
+      ? mutationApprovals.reject(approvalId, input.rootPath, plan, reason)
+      : mutationApprovals.approve(approvalId, input.rootPath, plan);
 
-  const result: UpdateResult = await executeUpdatePlan(plan, {
-    workingDirectory: input.rootPath,
-    dryRun: false,
-  });
+  if (!valid) {
+    return {
+      success: false,
+      error: "Approval ID was not found, expired, belongs to another root, or plan was modified",
+    };
+  }
 
   return {
     success: true,
     data: {
-      approved: true,
-      executed: result.appliedUpdates.map((u) => ({
-        packageName: u.packageIdentity.name,
-        from: u.fromVersion,
-        to: u.toVersion,
-      })),
-      failed: result.failedUpdates.map((e) => ({
-        packageName: e.packageIdentity.name,
-        reason: e.error,
-      })),
-      lockfileRegenerated: result.lockfileRegenerated,
+      approved: action === "approve",
+      reason: action === "reject" ? reason || "Update rejected by user" : reason,
+      executed: [],
+      failed: [],
+      lockfileRegenerated: false,
     },
   };
 }

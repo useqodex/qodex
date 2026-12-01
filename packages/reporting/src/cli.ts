@@ -10,9 +10,9 @@ import type {
   Severity,
   Status,
 } from "./types.js";
-import { CATEGORY_LABELS, SEVERITY_LABELS, STATUS_LABELS } from "./types.js";
+import { categoryLabels, severityLabels, statusLabels } from "./types.js";
 
-const COLORS = {
+const colors = {
   reset: "\x1b[0m",
   bold: "\x1b[1m",
   dim: "\x1b[2m",
@@ -26,7 +26,7 @@ const COLORS = {
   orange: "\x1b[38;5;208m",
 };
 
-const SEVERITY_CLI_COLORS: Record<Severity, keyof typeof COLORS> = {
+const severityCliColors: Record<Severity, keyof typeof colors> = {
   critical: "red",
   high: "orange",
   moderate: "yellow",
@@ -34,7 +34,7 @@ const SEVERITY_CLI_COLORS: Record<Severity, keyof typeof COLORS> = {
   info: "blue",
 };
 
-const STATUS_CLI_COLORS: Record<Status, keyof typeof COLORS> = {
+const statusCliColors: Record<Status, keyof typeof colors> = {
   passed: "green",
   "passed-with-warnings": "yellow",
   failed: "red",
@@ -44,7 +44,7 @@ const STATUS_CLI_COLORS: Record<Status, keyof typeof COLORS> = {
   "not-applicable": "gray",
 };
 
-const STATUS_CLI_ICONS: Record<Status, string> = {
+const statusCliIcons: Record<Status, string> = {
   passed: "✓",
   "passed-with-warnings": "⚠",
   failed: "✗",
@@ -90,9 +90,9 @@ export class CLIRenderer {
   }
 
   private renderStatus(report: Report): void {
-    const icon = STATUS_CLI_ICONS[report.status] || "?";
-    const color = STATUS_CLI_COLORS[report.status] || "reset";
-    const label = STATUS_LABELS[report.status] || report.status;
+    const icon = statusCliIcons[report.status] || "?";
+    const color = statusCliColors[report.status] || "reset";
+    const label = statusLabels[report.status] || report.status;
 
     this.addLine(`${this.colorize(color, icon)} ${this.colorize("bold", label)}`);
     this.addLine("");
@@ -144,7 +144,7 @@ export class CLIRenderer {
       if (displayed >= maxFindings) break;
 
       this.addLine(
-        `  ${this.colorize("cyan", CATEGORY_LABELS[category as FindingCategory] || this.formatCategory(category))}`,
+        `  ${this.colorize("cyan", categoryLabels[category as FindingCategory] || this.formatCategory(category))}`,
       );
       this.addLine("");
 
@@ -163,8 +163,8 @@ export class CLIRenderer {
   }
 
   private renderFinding(finding: Finding): void {
-    const severityColor = SEVERITY_CLI_COLORS[finding.severity] || "reset";
-    const severityLabel = SEVERITY_LABELS[finding.severity].toUpperCase();
+    const severityColor = severityCliColors[finding.severity] || "reset";
+    const severityLabel = severityLabels[finding.severity].toUpperCase();
 
     this.addLine(
       `    ${this.colorize(severityColor, `▸ ${severityLabel}`)} ${this.colorize("bold", finding.title)}`,
@@ -241,9 +241,9 @@ export class CLIRenderer {
     return category.charAt(0).toUpperCase() + category.slice(1).replace(/-/g, " ");
   }
 
-  private colorize(color: keyof typeof COLORS, text: string): string {
+  private colorize(color: keyof typeof colors, text: string): string {
     if (!this.options.useColor) return text;
-    return `${COLORS[color]}${text}${COLORS.reset}`;
+    return `${colors[color]}${text}${colors.reset}`;
   }
 }
 

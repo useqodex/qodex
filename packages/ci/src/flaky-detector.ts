@@ -4,7 +4,7 @@ import type {
   FlakyTestHeuristic,
   TestCase,
   TestRun,
-} from "./types";
+} from "./contracts";
 
 interface TestHistoryEntry {
   testCase: TestCase;

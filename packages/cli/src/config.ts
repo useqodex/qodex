@@ -1,6 +1,6 @@
 import type { RiskPolicy } from "@qodex/risk";
 import type { UpdateStrategy } from "@qodex/updates";
-import type { OutputFormat } from "./output";
+import type { OutputFormat } from "./output.js";
 
 export interface QodexConfig {
   cli?: CliConfig;
@@ -87,7 +87,7 @@ const defaultConfig: QodexConfig = {
 
 export { defaultConfig };
 
-const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
+const dangerousKeys = ["__proto__", "constructor", "prototype"];
 
 function sanitizeObject(obj: unknown): unknown {
   if (obj === null || typeof obj !== "object") {
@@ -100,7 +100,7 @@ function sanitizeObject(obj: unknown): unknown {
 
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (DANGEROUS_KEYS.includes(key)) {
+    if (dangerousKeys.includes(key)) {
       continue;
     }
     sanitized[key] = sanitizeObject(value);
@@ -114,14 +114,7 @@ function validateConfigSchema(config: unknown): config is QodexConfig {
   }
 
   const obj = config as Record<string, unknown>;
-  const allowedKeys = [
-    "cli",
-    "scan",
-    "risk",
-    "update",
-    "policy",
-    "registry",
-  ];
+  const allowedKeys = ["cli", "scan", "risk", "update", "policy", "registry"];
 
   for (const key of Object.keys(obj)) {
     if (!allowedKeys.includes(key)) {

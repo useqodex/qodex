@@ -1,0 +1,36 @@
+# Qodex Smart Grouping Configuration
+
+# Grouping rules
+groups:
+  - name: "patch-dev"
+    description: "Patch updates for development dependencies"
+    match:
+      type: "patch"
+      dev: true
+    labels: ["qodex:group:patch-dev"]
+    singlePR: true
+
+  - name: "patch-prod"
+    description: "Patch updates for production dependencies"
+    match:
+      type: "patch"
+      dev: false
+    labels: ["qodex:group:patch-prod"]
+    singlePR: true
+
+  - name: "minor"
+    description: "Minor version updates"
+    match:
+      type: "minor"
+    labels: ["qodex:group:minor"]
+    singlePR: true
+
+  - name: "major"
+    description: "Major version updates (separate PRs)"
+    match:
+      type: "major"
+    labels: ["qodex:group:major"]
+    singlePR: false
+
+# Schedule
+schedule: "0 6 * * 1" # Weekly on Monday

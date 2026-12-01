@@ -16,7 +16,10 @@ export function computeContentHash(content: string | Buffer): string {
  * Returns the hash prefixed with "sha256:".
  */
 export function computeObjectHash(obj: unknown): string {
-  const content = JSON.stringify(obj, (obj && typeof obj === "object" ? Object.keys(obj as object).sort() : undefined));
+  const content = JSON.stringify(
+    obj,
+    obj && typeof obj === "object" ? Object.keys(obj as object).sort() : undefined,
+  );
   return computeContentHash(content);
 }
 

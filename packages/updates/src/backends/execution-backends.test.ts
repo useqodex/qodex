@@ -24,7 +24,7 @@ describe("execution backends", () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["npm", "install", "lodash@4.17.21"]);
+      expect(result.command).toEqual(["npm", "install", "lodash@4.17.21", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
 
@@ -39,7 +39,7 @@ describe("execution backends", () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["pnpm", "add", "lodash@4.17.21"]);
+      expect(result.command).toEqual(["pnpm", "add", "lodash@4.17.21", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
 
@@ -54,7 +54,7 @@ describe("execution backends", () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["yarn", "add", "lodash@4.17.21"]);
+      expect(result.command).toEqual(["yarn", "add", "lodash@4.17.21", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
 
@@ -197,21 +197,21 @@ describe("execution backends", () => {
     it("should execute npm install", async () => {
       const result = await executeInstall("npm", mockOptions);
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["npm", "install"]);
+      expect(result.command).toEqual(["npm", "install", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
 
     it("should execute pnpm install", async () => {
       const result = await executeInstall("pnpm", mockOptions);
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["pnpm", "install"]);
+      expect(result.command).toEqual(["pnpm", "install", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
 
     it("should execute yarn install", async () => {
       const result = await executeInstall("yarn", mockOptions);
       expect(result.success).toBe(true);
-      expect(result.command).toEqual(["yarn", "install"]);
+      expect(result.command).toEqual(["yarn", "install", "--ignore-scripts"]);
       expect(result.output).toContain("[dry-run]");
     });
   });

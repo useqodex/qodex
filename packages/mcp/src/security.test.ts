@@ -1,9 +1,32 @@
+import type { UpdatePlan } from "@qodex/domain";
 import { describe, expect, it } from "vitest";
-import { TOOL_DEFINITIONS } from "./types.js";
+import { MutationApprovalStore } from "./mutation-approval.js";
+import { toolDefinitions } from "./types.js";
+
+function createTestPlan(planId: string = "plan-1"): UpdatePlan {
+  return {
+    planId,
+    schemaVersion: "1.0.0",
+    engineVersion: "0.1.0",
+    repositorySnapshot: {
+      path: "/repo",
+      digest: "sha256-test",
+      capturedAt: "2026-12-01T00:00:00.000Z",
+    },
+    policyVersion: undefined,
+    generatedAt: "2026-12-01T00:00:00.000Z",
+    updates: [],
+    groups: [],
+    conflicts: [],
+    exclusions: [],
+    warnings: [],
+    validationRequirements: [],
+  };
+}
 
 describe("MCP Security Tests", () => {
   it("should have all required tool definitions", () => {
-    const toolNames = TOOL_DEFINITIONS.map((t) => t.name);
+    const toolNames = toolDefinitions.map((t) => t.name);
     const requiredTools = [
       "qodex_scan",
       "qodex_inspect",
@@ -25,7 +48,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have proper input schemas for all tools", () => {
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       expect(toolDef.inputSchema).toBeDefined();
       expect(toolDef.inputSchema.type).toBe("object");
       expect(toolDef.inputSchema.properties).toBeDefined();
@@ -38,7 +61,7 @@ describe("MCP Security Tests", () => {
     // Tools that don't require rootPath: qodex_inspect, qodex_versions
     const toolsWithoutRootPath = ["qodex_inspect", "qodex_versions"];
 
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       if (!toolsWithoutRootPath.includes(toolDef.name)) {
         expect(toolDef.inputSchema.required).toContain("rootPath");
       }
@@ -46,7 +69,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have proper tool descriptions", () => {
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       expect(toolDef.description).toBeDefined();
       expect(typeof toolDef.description).toBe("string");
       expect(toolDef.description.length).toBeGreaterThan(10);
@@ -54,13 +77,13 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have consistent naming convention", () => {
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       expect(toolDef.name).toMatch(/^qodex_[a-z_]+$/);
     }
   });
 
   it("should not expose internal implementation details in schemas", () => {
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       const schemaStr = JSON.stringify(toolDef.inputSchema);
       // Should not contain internal paths or implementation details
       expect(schemaStr).not.toContain("node_modules");
@@ -74,7 +97,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should validate string enums are properly constrained", () => {
-    for (const toolDef of TOOL_DEFINITIONS) {
+    for (const toolDef of toolDefinitions) {
       const checkEnums = (obj: Record<string, unknown>) => {
         for (const [, value] of Object.entries(obj)) {
           if (value && typeof value === "object") {
@@ -93,7 +116,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have mutation approval tool with approve/reject enum", () => {
-    const mutationTool = TOOL_DEFINITIONS.find((t) => t.name === "qodex_mutation_approval");
+    const mutationTool = toolDefinitions.find((t) => t.name === "qodex_mutation_approval");
     expect(mutationTool).toBeDefined();
 
     if (mutationTool) {
@@ -106,7 +129,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have risk scan with severity threshold enum", () => {
-    const riskTool = TOOL_DEFINITIONS.find((t) => t.name === "qodex_risk_scan");
+    const riskTool = toolDefinitions.find((t) => t.name === "qodex_risk_scan");
     expect(riskTool).toBeDefined();
 
     if (riskTool) {
@@ -119,7 +142,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have versions tool with strategy enum", () => {
-    const versionsTool = TOOL_DEFINITIONS.find((t) => t.name === "qodex_versions");
+    const versionsTool = toolDefinitions.find((t) => t.name === "qodex_versions");
     expect(versionsTool).toBeDefined();
 
     if (versionsTool) {
@@ -132,7 +155,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have plan_update tool with strategy enum", () => {
-    const planTool = TOOL_DEFINITIONS.find((t) => t.name === "qodex_plan_update");
+    const planTool = toolDefinitions.find((t) => t.name === "qodex_plan_update");
     expect(planTool).toBeDefined();
 
     if (planTool) {
@@ -145,7 +168,7 @@ describe("MCP Security Tests", () => {
   });
 
   it("should have graph tool with format enum", () => {
-    const graphTool = TOOL_DEFINITIONS.find((t) => t.name === "qodex_graph");
+    const graphTool = toolDefinitions.find((t) => t.name === "qodex_graph");
     expect(graphTool).toBeDefined();
 
     if (graphTool) {
@@ -155,5 +178,35 @@ describe("MCP Security Tests", () => {
         expect(formatProp.enum).toEqual(["json", "mermaid", "dot"]);
       }
     }
+  });
+
+  it("should require approval before consuming an update plan", () => {
+    const store = new MutationApprovalStore();
+    const plan = createTestPlan();
+    const { approvalId } = store.create("/repo", plan);
+
+    expect(store.consume(approvalId, "/repo", plan)).toBe(false);
+    expect(store.approve(approvalId, "/repo", plan)).toBe(true);
+    expect(store.consume(approvalId, "/repo", plan)).toBe(true);
+    expect(store.consume(approvalId, "/repo", plan)).toBe(false);
+  });
+
+  it("should bind approval to repository and exact canonical plan", () => {
+    const store = new MutationApprovalStore();
+    const plan = createTestPlan();
+    const { approvalId } = store.create("/repo", plan);
+
+    expect(store.approve(approvalId, "/other-repo", plan)).toBe(false);
+    expect(store.approve(approvalId, "/repo", createTestPlan("plan-2"))).toBe(false);
+  });
+
+  it("should require approvalId on mutating MCP tools", () => {
+    const executeTool = toolDefinitions.find((t) => t.name === "qodex_execute_update");
+    const approvalTool = toolDefinitions.find((t) => t.name === "qodex_mutation_approval");
+
+    expect(executeTool?.inputSchema.required).toContain("approvalId");
+    expect(executeTool?.inputSchema.required).toContain("plan");
+    expect(approvalTool?.inputSchema.required).toContain("approvalId");
+    expect(approvalTool?.inputSchema.required).toContain("plan");
   });
 });

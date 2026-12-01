@@ -26,7 +26,7 @@ import { AdvisoryError } from "./advisory";
 
 const osvApiBase = "https://api.osv.dev/v1";
 
-const DEFAULT_MAX_CACHE_SIZE = 500;
+const defaultMaxCacheSize = 500;
 
 interface OsvResponse {
   vulns?: OsvVulnerability[];
@@ -105,10 +105,14 @@ export class OsvProvider implements AdvisoryProvider {
   private readonly maxCacheSize: number;
   private diagnostics: Diagnostics;
 
-  constructor(baseUrl = osvApiBase, diagnosticsOptions?: DiagnosticsOptions, options?: { maxCacheSize?: number }) {
+  constructor(
+    baseUrl = osvApiBase,
+    diagnosticsOptions?: DiagnosticsOptions,
+    options?: { maxCacheSize?: number },
+  ) {
     this.baseUrl = baseUrl;
     this.diagnostics = createDiagnostics("risk:osv", diagnosticsOptions);
-    this.maxCacheSize = options?.maxCacheSize ?? DEFAULT_MAX_CACHE_SIZE;
+    this.maxCacheSize = options?.maxCacheSize ?? defaultMaxCacheSize;
   }
 
   async getAdvisories(

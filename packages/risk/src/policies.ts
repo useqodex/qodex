@@ -1,10 +1,15 @@
 // Risk policies, offline cache, and deprecated package analysis
 
-import type { DependencyRecord, RiskCategory, RiskSeverity } from "@qodex/domain";
+import type {
+  DependencyRecord,
+  RepositorySnapshot,
+  RiskCategory,
+  RiskSeverity,
+} from "@qodex/domain";
+import { compareSemVer, parseSemVer } from "@qodex/registry";
 import type { AdvisoryCache, AdvisoryCacheEntry } from "./advisory";
 import type { RiskAnalysisResult, RiskConfig, RiskFinding, RiskWeights } from "./risk";
-import { RiskEngine, defaultRiskConfig } from "./risk";
-import { parseSemVer, compareSemVer } from "@qodex/registry";
+import { defaultRiskConfig, RiskEngine } from "./risk";
 
 /**
  * Risk policy defines how findings are evaluated and filtered.
@@ -548,15 +553,14 @@ export class EnhancedRiskEngine {
   async analyzeWithPolicies(
     records: DependencyRecord[],
     repositorySnapshot: string,
-    repositorySnapshotData: unknown, // RepositorySnapshot
+    repositorySnapshotData: RepositorySnapshot,
   ): Promise<{
     baseResult: RiskAnalysisResult;
     policyResult: PolicyEvaluationResult;
     allFindings: RiskFinding[];
   }> {
-    void repositorySnapshotData;
     // Call the base risk engine to get vulnerability findings
-    const baseResult = await this.riskEngine.analyze(records, repositorySnapshotData as any);
+    const baseResult = await this.riskEngine.analyze(records, repositorySnapshotData);
 
     const policyResult = this.policyEvaluator.evaluate(baseResult.findings);
     const allFindings = [...baseResult.findings];

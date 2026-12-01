@@ -1,6 +1,6 @@
 // Java execution backend (Maven/Gradle)
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export type JavaBuildTool = "maven" | "gradle";
 

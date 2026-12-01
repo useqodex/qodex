@@ -1,17 +1,16 @@
 // Gatekeeper: Enforces CI gates and human review before merge
 // Checks CI status, requires human approval
 
-import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 import { Octokit } from "@octokit/rest";
-import type { BotConfig, GatekeeperCheck, AuditLogEntry } from "./shared/types";
+import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
+import type { AuditLogEntry, BotConfig, GatekeeperCheck, GatekeeperOptions } from "../shared/types";
 
-export interface GatekeeperOptions {
-  config: BotConfig;
-  githubToken: string;
-  owner: string;
-  repo: string;
-  diagnostics?: Diagnostics;
+interface CheckRun {
+  name: string;
+  conclusion: string | null;
 }
+
+export type { GatekeeperCheck, GatekeeperOptions } from "../shared/types";
 
 export class Gatekeeper {
   private config: BotConfig;
@@ -27,14 +26,15 @@ export class Gatekeeper {
     this.githubToken = options.githubToken;
     this.owner = options.owner;
     this.repo = options.repo;
-    this.diagnostics = options.diagnostics ?? createDiagnostics("bot:gatekeeper", { minLevel: "info" });
+    this.diagnostics =
+      options.diagnostics ?? createDiagnostics("bot:gatekeeper", { minLevel: "info" });
     this.octokit = new Octokit({ auth: this.githubToken });
   }
 
   async checkPR(prNumber: number): Promise<GatekeeperCheck> {
-    this.diagnostics.info("Checking PR gates", { prNumber });
+    this.diagnostics.info("Checking PR gates", { metadata: { prNumber } });
 
-    const [pr, checks, reviews, statusCheckRollup] = await Promise.all([
+    const [_pr, checks, reviews, _statusCheckRollup] = await Promise.all([
       this.getPR(prNumber),
       this.getCheckRuns(prNumber),
       this.getReviews(prNumber),
@@ -122,7 +122,7 @@ export class Gatekeeper {
     return data;
   }
 
-  private async getCheckRuns(prNumber: number) {
+  private async getCheckRuns(prNumber: number): Promise<CheckRun[]> {
     const { data: pr } = await this.octokit.rest.pulls.get({
       owner: this.owner,
       repo: this.repo,
@@ -165,30 +165,34 @@ export class Gatekeeper {
     return data;
   }
 
-  private evaluateCI(checks: any[]): boolean {
-    const ciChecks = checks.filter((c) => c.name.toLowerCase().includes("ci") || c.name.toLowerCase().includes("validate"));
+  private evaluateCI(checks: CheckRun[]): boolean {
+    const ciChecks = checks.filter(
+      (c) => c.name.toLowerCase().includes("ci") || c.name.toLowerCase().includes("validate"),
+    );
     if (ciChecks.length === 0) return true; // No CI checks defined
     return ciChecks.every((c) => c.conclusion === "success");
   }
 
-  private evaluateTests(checks: any[]): boolean {
+  private evaluateTests(checks: CheckRun[]): boolean {
     const testChecks = checks.filter((c) => c.name.toLowerCase().includes("test"));
     if (testChecks.length === 0) return true;
     return testChecks.every((c) => c.conclusion === "success");
   }
 
-  private evaluateLint(checks: any[]): boolean {
-    const lintChecks = checks.filter((c) => c.name.toLowerCase().includes("lint") || c.name.toLowerCase().includes("format"));
+  private evaluateLint(checks: CheckRun[]): boolean {
+    const lintChecks = checks.filter(
+      (c) => c.name.toLowerCase().includes("lint") || c.name.toLowerCase().includes("format"),
+    );
     if (lintChecks.length === 0) return true;
     return lintChecks.every((c) => c.conclusion === "success");
   }
 
-  private evaluateSecurity(checks: any[]): boolean {
+  private evaluateSecurity(checks: CheckRun[]): boolean {
     const securityChecks = checks.filter(
       (c) =>
         c.name.toLowerCase().includes("security") ||
         c.name.toLowerCase().includes("risk") ||
-        c.name.toLowerCase().includes("scan")
+        c.name.toLowerCase().includes("scan"),
     );
     if (securityChecks.length === 0) return true;
     return securityChecks.every((c) => c.conclusion === "success" || c.conclusion === "neutral");
@@ -213,7 +217,7 @@ export class Gatekeeper {
     this.auditLog.push(auditEntry);
 
     // In production, write to persistent store (file, database, etc.)
-    this.diagnostics.debug("Audit log entry", { id, action: entry.action });
+    this.diagnostics.debug("Audit log entry", { metadata: { id, action: entry.action } });
   }
 
   getAuditLog(): AuditLogEntry[] {
@@ -226,7 +230,10 @@ export class Gatekeeper {
   }
 }
 
-export async function runGatekeeper(options: GatekeeperOptions, prNumber: number): Promise<GatekeeperCheck> {
+export async function runGatekeeper(
+  options: GatekeeperOptions,
+  prNumber: number,
+): Promise<GatekeeperCheck> {
   const gatekeeper = new Gatekeeper(options);
   return gatekeeper.checkPR(prNumber);
 }

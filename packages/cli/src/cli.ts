@@ -1,30 +1,32 @@
+import { pathToFileURL } from "node:url";
 import {
   createDiagnostics,
   type Diagnostics,
   type DiagnosticsOptions,
 } from "@qodex/common/diagnostics";
-import { cmdCi } from "./commands/ci";
-import { cmdCompletion } from "./commands/completion";
-import { cmdConfig } from "./commands/config";
-import { cmdDiff } from "./commands/diff";
-import { cmdExplain } from "./commands/explain";
-import { cmdGraph } from "./commands/graph";
-import { cmdHooks } from "./commands/hooks";
-import { cmdInit } from "./commands/init";
-import { cmdInspect } from "./commands/inspect";
-import { cmdKnowledge } from "./commands/knowledge";
-import { cmdOffline } from "./commands/offline";
-import { cmdPolicy } from "./commands/policy";
-import { cmdReport } from "./commands/report";
-import { cmdReview } from "./commands/review";
-import { cmdRisk } from "./commands/risk";
-import { cmdScan } from "./commands/scan";
-import { cmdUpdate } from "./commands/update";
-import { cmdVersions } from "./commands/versions";
-import { loadConfig } from "./config";
-import { ExitCode } from "./exit-codes";
-import { formatJson } from "./output";
-import { endProgress, isProgressEnabled, startProgress } from "./progress";
+import { cmdCi } from "./commands/ci.js";
+import { cmdCompletion } from "./commands/completion.js";
+import { cmdConfig } from "./commands/config.js";
+import { cmdDiff } from "./commands/diff.js";
+import { cmdExplain } from "./commands/explain.js";
+import { cmdGraph } from "./commands/graph.js";
+import { cmdHooks } from "./commands/hooks.js";
+import { cmdInit } from "./commands/init.js";
+import { cmdInspect } from "./commands/inspect.js";
+import { cmdKnowledge } from "./commands/knowledge.js";
+import { cmdOffline } from "./commands/offline.js";
+import { cmdPolicy } from "./commands/policy.js";
+import { cmdReachability } from "./commands/reachability.js";
+import { cmdReport } from "./commands/report.js";
+import { cmdReview } from "./commands/review.js";
+import { cmdRisk } from "./commands/risk.js";
+import { cmdScan } from "./commands/scan.js";
+import { cmdUpdate } from "./commands/update.js";
+import { cmdVersions } from "./commands/versions.js";
+import { loadConfig } from "./config.js";
+import { ExitCode } from "./exit-codes.js";
+import { formatJson } from "./output.js";
+import { endProgress, isProgressEnabled, startProgress } from "./progress.js";
 
 interface ParsedArgs {
   command: string | undefined;
@@ -38,7 +40,7 @@ interface ParsedArgs {
   configPath: string | undefined;
 }
 
-function parseArgs(argv: string[]): ParsedArgs {
+export function parseArgs(argv: string[]): ParsedArgs {
   const result: ParsedArgs = {
     command: undefined,
     args: [],
@@ -76,7 +78,7 @@ function parseArgs(argv: string[]): ParsedArgs {
       result.configPath = argv[i + 1];
       i++;
     } else if (arg.startsWith("--")) {
-      // Unknown option, skip
+      result.args.push(arg);
     } else if (!result.command) {
       result.command = arg;
     } else {
@@ -106,6 +108,7 @@ Commands:
   report            Generate reports
   policy            Check policies
   ci                Analyze CI results
+  reachability      Trace dependency imports to application entrypoints
   review            Review changes
   init              Initialize Qodex in repository
   config            View/modify configuration
@@ -129,6 +132,7 @@ Examples:
   qodex inspect lodash
   qodex update --dry-run --format json
   qodex update --progress --offline
+  qodex reachability --findings qodex-risk-result.json --format json
   qodex init --force
   qodex config --get cli.format
   qodex completion --shell bash --install
@@ -186,6 +190,8 @@ async function runCommand(
         return cmdReport(parsed.args, format, config, progressEnabled, diagnostics);
       case "policy":
         return cmdPolicy(parsed.args, format, config, progressEnabled, diagnostics);
+      case "reachability":
+        return cmdReachability(parsed.args, format, diagnostics);
       case "ci":
         return cmdCi(parsed.args, format, config, progressEnabled, diagnostics);
       case "review":
@@ -266,4 +272,15 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   return result.exitCode;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2))
+    .then((exitCode) => {
+      process.exitCode = exitCode;
+    })
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = ExitCode.GeneralError;
+    });
 }

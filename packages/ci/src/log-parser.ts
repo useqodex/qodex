@@ -1,6 +1,12 @@
-import type { CiContext, WorkflowJob, WorkflowLog, WorkflowLogEntry, WorkflowStep } from "./types";
+import type {
+  CiContext,
+  WorkflowJob,
+  WorkflowLog,
+  WorkflowLogEntry,
+  WorkflowStep,
+} from "./contracts";
 
-const GITHUB_LOG_PATTERNS = {
+const githubLogPatterns = {
   stepStart: /^##\[group\](.+)$/,
   stepEnd: /^##\[endgroup\]$/,
   command: /^##\[command\](.+)$/,
@@ -120,23 +126,23 @@ function parseLogLine(line: string, timestamp: string): WorkflowLogEntry | null 
   let job: string | undefined;
   let runner: string | undefined;
 
-  if (GITHUB_LOG_PATTERNS.error.test(cleanLine)) {
+  if (githubLogPatterns.error.test(cleanLine)) {
     level = "error";
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.error, "$1");
-  } else if (GITHUB_LOG_PATTERNS.warning.test(cleanLine)) {
+    message = cleanLine.replace(githubLogPatterns.error, "$1");
+  } else if (githubLogPatterns.warning.test(cleanLine)) {
     level = "warn";
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.warning, "$1");
-  } else if (GITHUB_LOG_PATTERNS.notice.test(cleanLine)) {
+    message = cleanLine.replace(githubLogPatterns.warning, "$1");
+  } else if (githubLogPatterns.notice.test(cleanLine)) {
     level = "info";
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.notice, "$1");
-  } else if (GITHUB_LOG_PATTERNS.debug.test(cleanLine)) {
+    message = cleanLine.replace(githubLogPatterns.notice, "$1");
+  } else if (githubLogPatterns.debug.test(cleanLine)) {
     level = "debug";
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.debug, "$1");
-  } else if (GITHUB_LOG_PATTERNS.stepStart.test(cleanLine)) {
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.stepStart, "$1");
+    message = cleanLine.replace(githubLogPatterns.debug, "$1");
+  } else if (githubLogPatterns.stepStart.test(cleanLine)) {
+    message = cleanLine.replace(githubLogPatterns.stepStart, "$1");
     step = message;
-  } else if (GITHUB_LOG_PATTERNS.command.test(cleanLine)) {
-    message = cleanLine.replace(GITHUB_LOG_PATTERNS.command, "$1");
+  } else if (githubLogPatterns.command.test(cleanLine)) {
+    message = cleanLine.replace(githubLogPatterns.command, "$1");
   }
 
   const jobMatch = cleanLine.match(/^Job\s+(.+?)\s+(started|completed|failed)/i);

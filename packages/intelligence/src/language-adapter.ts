@@ -1,4 +1,4 @@
-import type { Language, LanguageAdapter } from "./types";
+import type { Language, LanguageAdapter } from "./contracts";
 
 export function createLanguageAdapterRegistry(): Map<Language, LanguageAdapter> {
   return new Map();
@@ -33,4 +33,4 @@ export function getSupportedLanguages(registry: Map<Language, LanguageAdapter>):
   return Array.from(registry.keys());
 }
 
-export { defaultCodeIntelligenceConfig } from "./types";
+export { defaultCodeIntelligenceConfig } from "./contracts";

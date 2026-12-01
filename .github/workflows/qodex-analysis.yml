@@ -1,0 +1,95 @@
+name: Qodex / Dependency Analysis
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  analyze:
+    name: Scan, assess risk, and review
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Qodex packages
+        run: npm run build
+
+      - name: Scan dependencies
+        id: scan
+        uses: ./packages/action
+        with:
+          mode: scan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Save scan result
+        if: steps.scan.outcome == 'success'
+        env:
+          SCAN_RESULT: ${{ steps.scan.outputs.scan-result }}
+        run: printf '%s' "$SCAN_RESULT" > qodex-scan-result.json
+
+      - name: Assess dependency risk
+        id: risk
+        uses: ./packages/action
+        with:
+          mode: risk
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fail-on-risk: true
+          risk-min-severity: moderate
+
+      - name: Save risk result
+        if: always() && steps.risk.outputs.risk-result != ''
+        env:
+          RISK_RESULT: ${{ steps.risk.outputs.risk-result }}
+        run: printf '%s' "$RISK_RESULT" > qodex-risk-result.json
+
+      - name: Analyze dependency call-site reachability
+        if: always() && steps.risk.outputs.risk-result != ''
+        run: node packages/cli/dist/cli.js reachability --findings qodex-risk-result.json --workspace . --format json > qodex-reachability-result.json
+
+      - name: Build dependency graph
+        run: node packages/cli/dist/cli.js graph --format json > qodex-graph-result.json
+
+      - name: Review pull request changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node packages/cli/dist/cli.js review --base "$BASE_SHA" --head "$HEAD_SHA" --format json > qodex-review-result.json
+
+      - name: Upload analysis reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qodex-analysis-${{ github.run_id }}
+          path: |
+            qodex-scan-result.json
+            qodex-risk-result.json
+            qodex-reachability-result.json
+            qodex-graph-result.json
+            qodex-review-result.json
+          if-no-files-found: warn
+          retention-days: 14

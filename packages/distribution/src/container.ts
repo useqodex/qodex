@@ -1,28 +1,22 @@
 // Qodex Distribution - Container Images
 
 import { execSync } from "node:child_process";
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCommandErrorDetails } from "./command-error.js";
 import {
-  type ContainerImageConfig,
-  ContainerImageConfigSchema,
   type ArtifactMetadata,
   ArtifactMetadataSchema,
-  type PlatformTarget,
-  type DistributionChannel,
-  type ReleaseChannel,
+  type ContainerImageConfig,
+  ContainerImageConfigSchema,
 } from "./types.js";
-import { z } from "zod";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Validate container image configuration
  */
-export function validateContainerConfig(
-  config: unknown
-): ContainerImageConfig {
+export function validateContainerConfig(config: unknown): ContainerImageConfig {
   return ContainerImageConfigSchema.parse(config);
 }
 
@@ -38,7 +32,7 @@ export function buildContainerImage(
     push?: boolean;
     noCache?: boolean;
     buildArgs?: Record<string, string>;
-  } = {}
+  } = {},
 ): { success: boolean; imageId?: string; output: string; error?: string; digest?: string } {
   const args = ["buildx", "build"];
 
@@ -123,11 +117,12 @@ export function buildContainerImage(
       result.digest = digest;
     }
     return result;
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -139,7 +134,7 @@ export function pushContainerImage(
   imageRef: string,
   options: {
     allTags?: boolean;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const args = ["push"];
   if (options.allTags) args.push("-a");
@@ -152,11 +147,12 @@ export function pushContainerImage(
       timeout: 300000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -170,7 +166,7 @@ export function signContainerImage(
     key?: string;
     password?: string;
     yes?: boolean;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const args = ["sign"];
 
@@ -193,11 +189,12 @@ export function signContainerImage(
       timeout: 120000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -212,7 +209,7 @@ export function verifyContainerImage(
     certificate?: string;
     certificateIdentity?: string;
     certificateOidcIssuer?: string;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const args = ["verify"];
 
@@ -238,11 +235,12 @@ export function verifyContainerImage(
       timeout: 60000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -255,7 +253,7 @@ export function generateContainerSbom(
   options: {
     format?: "spdx" | "cyclonedx" | "json";
     output?: string;
-  } = {}
+  } = {},
 ): { success: boolean; sbom?: string; output: string; error?: string } {
   const args = ["sbom", imageRef];
 
@@ -273,11 +271,12 @@ export function generateContainerSbom(
       timeout: 120000,
     });
     return { success: true, sbom: output, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -292,11 +291,9 @@ export function createContainerMetadata(
     sbom?: string;
     signatures?: ArtifactMetadata["signatures"];
     provenance?: ArtifactMetadata["provenance"];
-  } = {}
+  } = {},
 ): ArtifactMetadata {
-  const fullName = config.registry
-    ? `${config.registry}/${config.name}`
-    : config.name;
+  const fullName = config.registry ? `${config.registry}/${config.name}` : config.name;
 
   return ArtifactMetadataSchema.parse({
     name: fullName,
@@ -323,7 +320,7 @@ export function scanContainerImage(
     severity?: "critical" | "high" | "medium" | "low";
     format?: "table" | "json" | "sarif";
     output?: string;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const args = ["scan", imageRef];
 
@@ -344,11 +341,12 @@ export function scanContainerImage(
       timeout: 300000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }

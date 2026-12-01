@@ -11,7 +11,7 @@ import type {
 } from "./registry.js";
 import { RegistryError } from "./registry.js";
 
-const DEFAULT_MAX_CACHE_SIZE = 500;
+const defaultMaxCacheSize = 500;
 
 export class NpmRegistryClient implements RegistryClient {
   readonly registryId = "npmjs";
@@ -21,7 +21,7 @@ export class NpmRegistryClient implements RegistryClient {
 
   constructor(baseUrl?: string, options?: { maxCacheSize?: number }) {
     this.baseUrl = baseUrl || "https://registry.npmjs.org";
-    this.maxCacheSize = options?.maxCacheSize ?? DEFAULT_MAX_CACHE_SIZE;
+    this.maxCacheSize = options?.maxCacheSize ?? defaultMaxCacheSize;
   }
 
   async getPackageMetadata(

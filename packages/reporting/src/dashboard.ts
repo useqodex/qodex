@@ -10,7 +10,7 @@ import type {
   DependencyDashboardData,
   GitHubRenderContext,
 } from "./types.js";
-import { DEPENDENCY_TYPE_BADGES, SEVERITY_BADGES, UPDATE_TYPE_BADGES } from "./types.js";
+import { dependencyTypeBadges, severityBadges, updateTypeBadges } from "./types.js";
 
 export interface DashboardRendererOptions {
   interactive?: boolean;
@@ -154,8 +154,8 @@ export class DashboardRenderer {
       ? `- [ ]${item.controlId ? ` name="qodex-action-${item.controlId}"` : ""}`
       : "";
 
-    const typeBadge = item.type ? DEPENDENCY_TYPE_BADGES[item.type] : "`—`";
-    const updateBadge = item.updateType ? UPDATE_TYPE_BADGES[item.updateType] : "`—`";
+    const typeBadge = item.type ? dependencyTypeBadges[item.type] : "`—`";
+    const updateBadge = item.updateType ? updateTypeBadges[item.updateType] : "`—`";
     const currentVersion = item.currentVersion ? `\`${item.currentVersion}\`` : "`—`";
     const targetVersion = item.targetVersion ? `\`${item.targetVersion}\`` : "`—`";
     const status = item.status;
@@ -166,7 +166,7 @@ export class DashboardRenderer {
     if (item.qodex) {
       const parts: string[] = [];
       if (item.qodex.riskLevel) {
-        parts.push(SEVERITY_BADGES[item.qodex.riskLevel]);
+        parts.push(severityBadges[item.qodex.riskLevel]);
       }
       if (item.qodex.compatibility) {
         const compat = item.qodex.compatibility;
@@ -243,7 +243,7 @@ export function renderDashboard(
 }
 
 // Helper to create standard dashboard sections with correct icons
-export const DASHBOARD_SECTIONS: Record<string, { title: string; icon: string; id: string }> = {
+export const dashboardSections: Record<string, { title: string; icon: string; id: string }> = {
   "repository-problems": { title: "Repository Problems", icon: "🚨", id: "repository-problems" },
   "config-migration": { title: "Configuration Migration", icon: "🔧", id: "config-migration" },
   "deprecations-replacements": {
@@ -270,7 +270,7 @@ export const DASHBOARD_SECTIONS: Record<string, { title: string; icon: string; i
 };
 
 export function createDashboardSection(
-  id: keyof typeof DASHBOARD_SECTIONS,
+  id: keyof typeof dashboardSections,
   items: DashboardItem[],
   options?: {
     emptyMessage?: string | undefined;
@@ -278,7 +278,7 @@ export function createDashboardSection(
     condition?: "always" | "conditional";
   },
 ): DashboardSection {
-  const section = DASHBOARD_SECTIONS[id] ?? { id, title: id, icon: "📦" };
+  const section = dashboardSections[id] ?? { id, title: id, icon: "📦" };
   return {
     id: section.id,
     title: section.title,

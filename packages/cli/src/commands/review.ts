@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import type { Diagnostics } from "@qodex/common/diagnostics";
 import { validatePath } from "@qodex/common/fs";
 import type { GitDiffEntry, Language } from "@qodex/intelligence";
@@ -15,12 +16,10 @@ import {
   type ReviewFinding,
   runReview,
 } from "@qodex/review";
-import type { QodexConfig } from "../config";
-import { ExitCode } from "../exit-codes";
-
-import type { OutputFormat } from "../output";
-import { formatJson } from "../output";
-import { execFileSync } from "node:child_process";
+import type { QodexConfig } from "../config.js";
+import { ExitCode } from "../exit-codes.js";
+import type { OutputFormat } from "../output.js";
+import { formatJson } from "../output.js";
 
 interface ReviewEvidenceReference {
   evidenceId: string;
@@ -100,17 +99,19 @@ function parseGitDiff(diffOutput: string): GitDiffEntry[] {
   const fileRegex = /^diff --git a\/(.+?) b\/(.+?)$/gm;
   let match: RegExpExecArray | null;
 
-  while ((match = fileRegex.exec(diffOutput)) !== null) {
+  while (true) {
+    match = fileRegex.exec(diffOutput);
+    if (!match) break;
     const filePath = match[1];
     if (!filePath) continue;
     const fileDiffStart = match.index + match[0].length;
     const nextMatch = fileRegex.exec(diffOutput);
     const fileDiffEnd = nextMatch ? nextMatch.index : diffOutput.length;
-    fileRegex.lastIndex = match.index; // Reset for next iteration
-    
+    fileRegex.lastIndex = match.index;
+
     const fileDiff = diffOutput.slice(fileDiffStart, fileDiffEnd);
     const hunks = parseHunks(fileDiff);
-    
+
     if (hunks.length > 0) {
       entries.push({
         filePath,
@@ -129,21 +130,23 @@ function parseHunks(fileDiff: string): GitDiffEntry["hunks"] {
   const hunkRegex = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@/gm;
   let match: RegExpExecArray | null;
 
-  while ((match = hunkRegex.exec(fileDiff)) !== null) {
+  while (true) {
+    match = hunkRegex.exec(fileDiff);
+    if (!match) break;
     if (!match[1] || !match[2] || !match[3] || !match[4]) continue;
     const oldStart = parseInt(match[1], 10);
     const oldLines = parseInt(match[2], 10);
     const newStart = parseInt(match[3], 10);
     const newLines = parseInt(match[4], 10);
-    
+
     const hunkStart = match.index + match[0].length;
     const nextMatch = hunkRegex.exec(fileDiff);
     const hunkEnd = nextMatch ? nextMatch.index : fileDiff.length;
     hunkRegex.lastIndex = match.index;
-    
+
     const hunkContent = fileDiff.slice(hunkStart, hunkEnd).trim();
     const lines = parseHunkLines(hunkContent);
-    
+
     hunks.push({
       oldStart,
       oldLines,
@@ -163,13 +166,20 @@ function parseHunkLines(hunkContent: string): GitDiffEntry["hunks"][0]["lines"] 
   let oldLineNumber = 0;
   let newLineNumber = 0;
 
-  while ((match = lineRegex.exec(hunkContent)) !== null) {
+  while (true) {
+    match = lineRegex.exec(hunkContent);
+    if (!match) break;
     const type = match[1];
     const content = match[2];
     if (!type || !content) continue;
-    
+
     if (type === " ") {
-      lines.push({ type: "context", content, oldLineNumber: ++oldLineNumber, newLineNumber: ++newLineNumber });
+      lines.push({
+        type: "context",
+        content,
+        oldLineNumber: ++oldLineNumber,
+        newLineNumber: ++newLineNumber,
+      });
     } else if (type === "-") {
       lines.push({ type: "removed", content, oldLineNumber: ++oldLineNumber });
     } else if (type === "+") {
@@ -207,13 +217,13 @@ async function getGitDiffEntries(
     if (paths.length > 0) {
       args.push(...paths);
     }
-    
+
     const diffOutput = execFileSync("git", args, {
       cwd: repoPath,
       encoding: "utf8",
       maxBuffer: 10 * 1024 * 1024, // 10MB
     });
-    
+
     return parseGitDiff(diffOutput);
   } catch (error) {
     diagnostics.warn("Failed to run git diff, falling back to mock", {
@@ -276,7 +286,13 @@ export async function cmdReview(
   // Get real git diff entries
   const baseRef = options.baseRef || "HEAD~1";
   const headRef = options.headRef || "HEAD";
-  const diffEntries = await getGitDiffEntries(baseRef, headRef, options.paths, validatedPath, diagnostics);
+  const diffEntries = await getGitDiffEntries(
+    baseRef,
+    headRef,
+    options.paths,
+    validatedPath,
+    diagnostics,
+  );
 
   // Create review context
   const context: ReviewContext = {

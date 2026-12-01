@@ -1,17 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  scanRepositorySecurity,
-  validateSecurePath,
-  validateCommandArgs,
-  scanForSecrets,
-  sanitizeDiagnostics,
   reviewPermissions,
+  sanitizeDiagnostics,
+  scanForSecrets,
+  scanRepositorySecurity,
+  validateCommandArgs,
   validateGitHubPermissions,
-  DEFAULT_SECRET_PATTERNS,
-  DEFAULT_FORBIDDEN_PATHS,
-  DEFAULT_FORBIDDEN_COMMANDS,
+  validateSecurePath,
 } from "./security.js";
 
 const projectRoot = path.resolve(__dirname, "../../..");
@@ -79,6 +76,18 @@ describe("Security - Path Traversal", () => {
 
       const issues = await scanRepositorySecurity(testDir);
       expect(issues.some((i) => i.type === "path-traversal")).toBe(true);
+    });
+
+    it("does not read configured forbidden paths", async () => {
+      await fs.writeFile(
+        path.join(testDir, ".env"),
+        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "utf-8",
+      );
+
+      const issues = await scanRepositorySecurity(testDir, { forbiddenPaths: [".env"] });
+
+      expect(issues.some((issue) => issue.type === "secret")).toBe(false);
     });
 
     it("detects fs.readFile with path traversal", async () => {
@@ -152,7 +161,9 @@ describe("Security - Secret Detection", () => {
 
     it("does not flag non-secrets", () => {
       const content = "const apiKey = 'not-a-real-key-123';";
-      const issues = scanForSecrets(content, [/api[_-]?key\s*[=:]\s*["']?[A-Za-z0-9_-]{30,}["']?/i]);
+      const issues = scanForSecrets(content, [
+        /api[_-]?key\s*[=:]\s*["']?[A-Za-z0-9_-]{30,}["']?/i,
+      ]);
       expect(issues.length).toBe(0);
     });
   });
@@ -182,8 +193,8 @@ describe("Security - Command Injection", () => {
       expect(result.safe).toBe(false);
     });
 
-    it("detects ${} pattern", () => {
-      const result = validateCommandArgs(["echo", "${malicious}"]);
+    it("detects shell variable substitution", () => {
+      const result = validateCommandArgs(["echo", "$" + "{malicious}"]);
       expect(result.safe).toBe(false);
     });
 
@@ -249,16 +260,16 @@ describe("Security - Permissions Review", () => {
 
     it("flags setuid bit", () => {
       const issues = reviewPermissions("binary", 0o4755);
-      expect(issues.some((i) => i.type === "unsafe-permission" && i.message.includes("setuid"))).toBe(
-        true,
-      );
+      expect(
+        issues.some((i) => i.type === "unsafe-permission" && i.message.includes("setuid")),
+      ).toBe(true);
     });
 
     it("flags setgid bit", () => {
       const issues = reviewPermissions("binary", 0o2755);
-      expect(issues.some((i) => i.type === "unsafe-permission" && i.message.includes("setgid"))).toBe(
-        true,
-      );
+      expect(
+        issues.some((i) => i.type === "unsafe-permission" && i.message.includes("setgid")),
+      ).toBe(true);
     });
 
     it("allows safe permissions", () => {
@@ -288,19 +299,13 @@ describe("Security - GitHub Permissions", () => {
     });
 
     it("fails when permission level insufficient", () => {
-      const result = validateGitHubPermissions(
-        { contents: "read" },
-        { contents: "write" },
-      );
+      const result = validateGitHubPermissions({ contents: "read" }, { contents: "write" });
       expect(result.valid).toBe(false);
       expect(result.issues[0].message).toContain("Insufficient permission");
     });
 
     it("allows higher permission level", () => {
-      const result = validateGitHubPermissions(
-        { contents: "admin" },
-        { contents: "write" },
-      );
+      const result = validateGitHubPermissions({ contents: "admin" }, { contents: "write" });
       expect(result.valid).toBe(true);
     });
   });

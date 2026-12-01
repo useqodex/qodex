@@ -1,0 +1,71 @@
+name: Qodex / Governance
+
+on:
+  pull_request:
+    paths:
+      - ".github/CODEOWNERS"
+      - ".github/workflows/qodex-*.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "packages/governance/**"
+      - "packages/risk/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/CODEOWNERS"
+      - ".github/workflows/qodex-*.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "packages/governance/**"
+      - "packages/risk/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  policy-engine:
+    name: Validate governance and policy engines
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22.x", "24.x"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Qodex packages
+        run: npm run build
+
+      - name: Check governance types
+        run: npm run check-types --workspace=@qodex/governance
+
+      - name: Test governance rules and compliance
+        run: npm run test --workspace=@qodex/governance
+
+      - name: Test risk policy engine
+        run: npm run test --workspace=@qodex/risk
+
+  dependency-review:
+    name: Check changed dependency licenses
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Review dependency licenses
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          config-file: .github/qodex-license.yml

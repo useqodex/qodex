@@ -5,6 +5,7 @@ import type {
   LicensePolicy,
   OrganizationCompliance,
   PolicyEvaluationResult,
+  PolicyException,
   PolicyRule,
   RepositoryCompliance,
   SecurityPolicy,
@@ -237,7 +238,7 @@ export function evaluateRepositoryCompliance(
   governanceRules: DependencyGovernanceRule[],
   licensePolicy: LicensePolicy,
   securityPolicy: SecurityPolicy,
-  activeExceptions: Array<{ ruleId: string; exception: any }>,
+  activeExceptions: Array<{ ruleId: string; exception: PolicyException }>,
 ): RepositoryCompliance {
   const allResults: PolicyEvaluationResult[] = [];
 

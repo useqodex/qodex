@@ -7,7 +7,7 @@ export interface AgentSkill {
   tools: string[];
 }
 
-export const AGENT_SKILLS: AgentSkill[] = [
+export const agentSkills: AgentSkill[] = [
   {
     name: "dependency-analyst",
     description:
@@ -169,13 +169,13 @@ Available tools: qodex_intelligence_scan, qodex_scan, qodex_versions`,
 ];
 
 export function getSkill(name: string): AgentSkill | undefined {
-  return AGENT_SKILLS.find((s) => s.name === name);
+  return agentSkills.find((s) => s.name === name);
 }
 
 export function getAllSkills(): AgentSkill[] {
-  return AGENT_SKILLS;
+  return agentSkills;
 }
 
 export function getSkillNames(): string[] {
-  return AGENT_SKILLS.map((s) => s.name);
+  return agentSkills.map((s) => s.name);
 }

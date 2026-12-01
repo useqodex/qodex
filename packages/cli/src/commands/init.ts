@@ -1,5 +1,6 @@
 // qodex init - Initialize Qodex in a repository
 
+import type { Diagnostics } from "@qodex/common/diagnostics";
 import type { QodexConfig } from "../config.js";
 import { defaultConfig } from "../config.js";
 import { ExitCode } from "../exit-codes.js";
@@ -163,7 +164,7 @@ export async function cmdInit(
   _dryRun: boolean,
   _config: QodexConfig,
   _progressEnabled: boolean,
-  _diagnostics: any,
+  _diagnostics: Diagnostics,
 ): Promise<{ exitCode: ExitCode; output?: string }> {
   const parsedArgs = parseInitArgs(args);
   const rootPath = process.cwd();

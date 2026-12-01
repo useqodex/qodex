@@ -1,18 +1,15 @@
 // Qodex Distribution - GitHub Packages & Releases
 
 import { execSync } from "node:child_process";
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCommandErrorDetails } from "./command-error.js";
 import {
-  type GitHubReleaseArtifact,
-  GitHubReleaseArtifactSchema,
   type ArtifactMetadata,
   ArtifactMetadataSchema,
-  type DistributionChannel,
-  type ReleaseChannel,
+  type GitHubReleaseArtifact,
 } from "./types.js";
-import { z } from "zod";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -25,7 +22,7 @@ export function createGitHubRelease(
     token?: string;
     repo?: string; // owner/repo
     draft?: boolean;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string; releaseUrl?: string } {
   const repo = options.repo ?? process.env.GITHUB_REPOSITORY;
   if (!repo) {
@@ -68,12 +65,17 @@ export function createGitHubRelease(
       timeout: 120000,
       env: { GH_TOKEN: token },
     });
-    return { success: true, output, releaseUrl: `https://github.com/${repo}/releases/tag/${release.tagName}` };
-  } catch (e: any) {
+    return {
+      success: true,
+      output,
+      releaseUrl: `https://github.com/${repo}/releases/tag/${release.tagName}`,
+    };
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -89,7 +91,7 @@ export function uploadReleaseAsset(
     repo?: string;
     name?: string;
     contentType?: string;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const repo = options.repo ?? process.env.GITHUB_REPOSITORY;
   const token = options.token ?? process.env.GITHUB_TOKEN;
@@ -102,15 +104,7 @@ export function uploadReleaseAsset(
     return { success: false, output: "", error: `Asset not found: ${assetPath}` };
   }
 
-  const args = [
-    "release",
-    "upload",
-    releaseTag,
-    assetPath,
-    "--repo",
-    repo,
-    "--clobber",
-  ];
+  const args = ["release", "upload", releaseTag, assetPath, "--repo", repo, "--clobber"];
 
   if (options.name) args.push("--name", options.name);
   if (options.contentType) args.push("--content-type", options.contentType);
@@ -123,11 +117,12 @@ export function uploadReleaseAsset(
       env: { GH_TOKEN: token },
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -142,7 +137,7 @@ export function publishToGitHubPackages(
     registry?: string;
     tag?: string;
     dryRun?: boolean;
-  } = {}
+  } = {},
 ): { success: boolean; output: string; error?: string } {
   const token = options.token ?? process.env.GITHUB_TOKEN;
   const registry = options.registry ?? "https://npm.pkg.github.com";
@@ -170,11 +165,12 @@ export function publishToGitHubPackages(
       timeout: 120000,
     });
     return { success: true, output };
-  } catch (e: any) {
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
     return {
       success: false,
-      output: e.stdout ?? "",
-      error: e.stderr ?? e.message,
+      output: details.stdout ?? "",
+      error: details.stderr ?? details.message,
     };
   }
 }
@@ -187,7 +183,7 @@ export function createGitHubReleaseMetadata(
   options: {
     repository: string;
     artifacts: Array<{ name: string; path: string; size: number; sha256: string }>;
-  }
+  },
 ): ArtifactMetadata {
   return ArtifactMetadataSchema.parse({
     name: release.name,
@@ -212,12 +208,12 @@ export function createGitHubReleaseMetadata(
  * List GitHub Releases
  */
 export function listGitHubReleases(
-  options: {
-    token?: string;
-    repo?: string;
-    limit?: number;
-  } = {}
-): { success: boolean; releases: Array<{ tag: string; name: string; publishedAt: string; prerelease: boolean }>; error?: string } {
+  options: { token?: string; repo?: string; limit?: number } = {},
+): {
+  success: boolean;
+  releases: Array<{ tag: string; name: string; publishedAt: string; prerelease: boolean }>;
+  error?: string;
+} {
   const repo = options.repo ?? process.env.GITHUB_REPOSITORY;
   const token = options.token ?? process.env.GITHUB_TOKEN;
 
@@ -225,7 +221,16 @@ export function listGitHubReleases(
     return { success: false, releases: [], error: "Missing repo or token" };
   }
 
-  const args = ["release", "list", "--repo", repo, "--limit", String(options.limit ?? 50), "--json", "tagName,name,publishedAt,isPrerelease"];
+  const args = [
+    "release",
+    "list",
+    "--repo",
+    repo,
+    "--limit",
+    String(options.limit ?? 50),
+    "--json",
+    "tagName,name,publishedAt,isPrerelease",
+  ];
 
   try {
     const output = execSync(`gh ${args.join(" ")}`, {
@@ -234,17 +239,40 @@ export function listGitHubReleases(
       timeout: 60000,
       env: { GH_TOKEN: token },
     });
-    const releases = JSON.parse(output);
+    const parsed: unknown = JSON.parse(output);
+    if (!Array.isArray(parsed)) {
+      throw new Error("GitHub CLI returned an invalid release list.");
+    }
+
+    const releases = parsed.map((value) => {
+      if (typeof value !== "object" || value === null) {
+        throw new Error("GitHub CLI returned an invalid release entry.");
+      }
+      const tagName = Reflect.get(value, "tagName");
+      const name = Reflect.get(value, "name");
+      const publishedAt = Reflect.get(value, "publishedAt");
+      const prerelease = Reflect.get(value, "isPrerelease");
+      if (
+        typeof tagName !== "string" ||
+        typeof publishedAt !== "string" ||
+        typeof prerelease !== "boolean"
+      ) {
+        throw new Error("GitHub CLI returned a release entry with missing fields.");
+      }
+
+      return {
+        tag: tagName,
+        name: typeof name === "string" ? name : tagName,
+        publishedAt,
+        prerelease,
+      };
+    });
     return {
       success: true,
-      releases: releases.map((r: any) => ({
-        tag: r.tagName,
-        name: r.name,
-        publishedAt: r.publishedAt,
-        prerelease: r.isPrerelease,
-      })),
+      releases,
     };
-  } catch (e: any) {
-    return { success: false, releases: [], error: e.stderr ?? e.message };
+  } catch (error: unknown) {
+    const details = getCommandErrorDetails(error);
+    return { success: false, releases: [], error: details.stderr ?? details.message };
   }
 }

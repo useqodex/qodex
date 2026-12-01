@@ -30,6 +30,7 @@ const frameworkRequiredFiles = new Set([
   "CHANGELOG.md",
   "CONTRIBUTING.md",
   "SECURITY.md",
+  "config.example.json",
   "SKILL.md",
   "next.config.ts",
   "tsconfig.json",
@@ -53,6 +54,9 @@ const forbiddenSourceExtensions = new Set([".js", ".jsx", ".cjs", ".mjs"]);
 const camelCasePattern = /^[a-z][a-zA-Z0-9]*$/;
 const pascalCasePattern = /^[A-Z][a-zA-Z0-9]*$/;
 const screamingSnakePattern = /^[A-Z][A-Z0-9_]*_[A-Z0-9_]*$/;
+const unusedIdentifierPattern = /^_[a-z][a-zA-Z0-9]*$/;
+const wireFieldPattern =
+  /^(?:\$schema|[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9_]*|[A-Z][a-zA-Z0-9]*)$/;
 
 interface Violation {
   file: string;
@@ -71,7 +75,13 @@ function addViolation(
   line?: number,
   column?: number,
 ): void {
-  violations.push({ file, rule, message, line, column });
+  violations.push({
+    file,
+    rule,
+    message,
+    ...(line === undefined ? {} : { line }),
+    ...(column === undefined ? {} : { column }),
+  });
 }
 
 function relativeFile(file: string): string {
@@ -140,6 +150,24 @@ function checkFileNaming(filePath: string): void {
   }
 }
 
+function isGeneratedArtifact(filePath: string): boolean {
+  const fileName = path.basename(filePath);
+  if (fileName.endsWith(".map")) {
+    return isGeneratedArtifact(filePath.slice(0, -".map".length));
+  }
+
+  let sourceStem: string;
+  if (fileName.endsWith(".d.ts")) {
+    sourceStem = filePath.slice(0, -".d.ts".length);
+  } else if (/\.(?:js|jsx|cjs|mjs)$/.test(fileName)) {
+    sourceStem = filePath.slice(0, path.extname(filePath).length * -1);
+  } else {
+    return false;
+  }
+
+  return [".ts", ".tsx"].some((extension) => fs.existsSync(`${sourceStem}${extension}`));
+}
+
 function checkDirectoryNaming(dirPath: string): void {
   const dirName = path.basename(dirPath);
   if (isExcludedDir(dirName)) {
@@ -181,6 +209,17 @@ function reportIdentifier(
 
   const lineAndChar = ts.getLineAndCharacterOfPosition(sourceFile, identifier.getStart(sourceFile));
 
+  if (
+    (camelCasePattern.test(name) ||
+      unusedIdentifierPattern.test(name) ||
+      name === "_" ||
+      name === "__dirname" ||
+      name === "__filename") &&
+    expected === "camelCase"
+  ) {
+    return;
+  }
+
   if (screamingSnakePattern.test(name)) {
     addViolation(
       sourceFile.fileName,
@@ -205,6 +244,45 @@ function reportIdentifier(
   }
 }
 
+function isPascalCaseSchema(decl: ts.VariableDeclaration): boolean {
+  if (decl.name.kind !== ts.SyntaxKind.Identifier || !pascalCasePattern.test(decl.name.text)) {
+    return false;
+  }
+
+  const schemaBuilders = new Set([
+    "array",
+    "boolean",
+    "discriminatedUnion",
+    "enum",
+    "literal",
+    "nativeEnum",
+    "number",
+    "object",
+    "record",
+    "string",
+    "union",
+  ]);
+  if (!decl.initializer) return false;
+
+  let containsSchemaBuilder = false;
+  function visit(node: ts.Node): void {
+    if (containsSchemaBuilder) return;
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "z" &&
+      schemaBuilders.has(node.expression.name.text)
+    ) {
+      containsSchemaBuilder = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(decl.initializer);
+  return containsSchemaBuilder;
+}
+
 function visitNode(node: ts.Node, sourceFile: ts.SourceFile): void {
   switch (node.kind) {
     case ts.SyntaxKind.VariableDeclaration: {
@@ -215,7 +293,12 @@ function visitNode(node: ts.Node, sourceFile: ts.SourceFile): void {
           pascalCasePattern.test(name) &&
           decl.initializer !== undefined &&
           nodeContainsJsx(decl.initializer);
-        reportIdentifier(decl.name, sourceFile, isComponent ? "PascalCase" : "camelCase");
+        const isSchema = isPascalCaseSchema(decl);
+        reportIdentifier(
+          decl.name,
+          sourceFile,
+          isComponent || isSchema ? "PascalCase" : "camelCase",
+        );
       }
       break;
     }
@@ -249,6 +332,9 @@ function visitNode(node: ts.Node, sourceFile: ts.SourceFile): void {
     case ts.SyntaxKind.PropertySignature: {
       const prop = node as ts.PropertyDeclaration | ts.PropertySignature;
       if (prop.name && prop.name.kind === ts.SyntaxKind.Identifier) {
+        if (ts.isPropertySignature(prop) && wireFieldPattern.test(prop.name.text)) {
+          break;
+        }
         reportIdentifier(prop.name, sourceFile, "camelCase");
       }
       break;
@@ -290,13 +376,13 @@ function checkSourceFile(filePath: string): void {
     sourceText,
     ts.ScriptTarget.ES2022,
     true,
-    ts.ScriptKind.TSX,
+    filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   ts.forEachChild(sourceFile, (node) => visitNode(node, sourceFile));
 }
 
 function walk(directory: string): void {
-  let entries: fs.DirEntry[];
+  let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(directory, { withFileTypes: true });
   } catch {
@@ -313,10 +399,12 @@ function walk(directory: string): void {
       checkDirectoryNaming(fullPath);
       walk(fullPath);
     } else {
-      checkFileNaming(fullPath);
-      checkForbiddenExtension(fullPath);
+      if (!isGeneratedArtifact(fullPath)) {
+        checkFileNaming(fullPath);
+        checkForbiddenExtension(fullPath);
+      }
       const ext = path.extname(entry.name);
-      if (ext === ".ts" || ext === ".tsx") {
+      if (!isGeneratedArtifact(fullPath) && (ext === ".ts" || ext === ".tsx")) {
         checkSourceFile(fullPath);
       }
     }

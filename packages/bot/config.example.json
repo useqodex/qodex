@@ -4,25 +4,14 @@
     "privateKey": "-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----",
     "installationId": "789012"
   },
-  "repositories": [
-    ".",
-    "packages/*"
-  ],
+  "repositories": [".", "packages/*"],
   "schedules": {
     "detector": "0 */6 * * *",
     "executor": "0 3 * * 0"
   },
   "cooldownDays": 7,
   "dryRunDefault": true,
-  "allowedEcosystems": [
-    "npm",
-    "pnpm",
-    "yarn",
-    "python",
-    "rust",
-    "go",
-    "java"
-  ],
+  "allowedEcosystems": ["npm", "pnpm", "yarn", "python", "rust", "go", "java"],
   "registries": {
     "npm": "https://registry.npmjs.org",
     "github": "https://npm.pkg.github.com"

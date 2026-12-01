@@ -12,7 +12,7 @@ import type {
   Report,
   Severity,
 } from "./types.js";
-import { SEVERITY_ORDER } from "./types.js";
+import { severityOrder } from "./types.js";
 
 // Re-export types for external use
 export type { MCPFinding, MCPMeta, MCPResponse, MCPSummary };
@@ -134,16 +134,16 @@ export function createFindingFromMCP(finding: {
   return result;
 }
 
-export { SEVERITY_ORDER };
+export { severityOrder };
 
 export function filterFindingsBySeverity(findings: Finding[], minSeverity: Severity): Finding[] {
-  const minIndex = SEVERITY_ORDER.indexOf(minSeverity);
-  return findings.filter((f) => SEVERITY_ORDER.indexOf(f.severity) <= minIndex);
+  const minIndex = severityOrder.indexOf(minSeverity);
+  return findings.filter((f) => severityOrder.indexOf(f.severity) <= minIndex);
 }
 
 export function sortFindings(findings: Finding[]): Finding[] {
   return [...findings].sort((a, b) => {
-    const severityDiff = SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
+    const severityDiff = severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity);
     if (severityDiff !== 0) return severityDiff;
     return a.category.localeCompare(b.category);
   });

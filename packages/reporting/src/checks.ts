@@ -9,7 +9,7 @@ import type {
   Report,
   Severity,
 } from "./types.js";
-import { SEVERITY_ICONS, SEVERITY_LABELS, STATUS_ICONS, STATUS_LABELS } from "./types.js";
+import { severityIcons, severityLabels, statusIcons, statusLabels } from "./types.js";
 
 // Re-export types for external use
 export type { CheckAnnotation, CheckRunOutput };
@@ -46,8 +46,8 @@ export class ChecksRenderer {
   }
 
   private createSummary(report: Report): string {
-    const icon = STATUS_ICONS[report.status] || "";
-    const label = STATUS_LABELS[report.status] || report.status;
+    const icon = statusIcons[report.status] || "";
+    const label = statusLabels[report.status] || report.status;
 
     let summary = `${icon} **${label}**`;
 
@@ -64,7 +64,7 @@ export class ChecksRenderer {
         const count = bySeverity[severity]?.length || 0;
         if (count > 0) {
           severityParts.push(
-            `${SEVERITY_ICONS[severity] || ""}${SEVERITY_LABELS[severity]}: ${count}`,
+            `${severityIcons[severity] || ""}${severityLabels[severity]}: ${count}`,
           );
         }
       }
@@ -118,7 +118,7 @@ export class ChecksRenderer {
         if (!findings || findings.length === 0) continue;
         if (displayed >= maxFindings) break;
 
-        lines.push(`### ${SEVERITY_ICONS[severity]} ${SEVERITY_LABELS[severity]}`);
+        lines.push(`### ${severityIcons[severity]} ${severityLabels[severity]}`);
         lines.push("");
 
         for (const finding of findings.slice(0, maxFindings - displayed)) {

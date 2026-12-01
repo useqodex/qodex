@@ -1,4 +1,4 @@
-import type { AffectedSymbol, CodeSymbol, FileClassification, GitDiffEntry } from "./types";
+import type { AffectedSymbol, CodeSymbol, FileClassification, GitDiffEntry } from "./contracts";
 
 export function mapSymbolsToDiff(symbols: CodeSymbol[], diffEntry: GitDiffEntry): AffectedSymbol[] {
   const affected: AffectedSymbol[] = [];

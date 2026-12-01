@@ -1,142 +1,44 @@
-# Qodex Reusable Workflows
+# Qodex GitHub Workflows
 
-This directory contains reusable GitHub Actions workflows for common Qodex operations.
+Workflows are grouped by category to keep the repository at ten or fewer files
+without dropping useful behavior. Every file follows `qodex-<category>.yml`
+and uses a `Qodex / ...` display name.
 
-## Available Workflows
+| Workflow                                           | Responsibilities                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [`qodex-ci.yml`](./qodex-ci.yml)                   | Lint, type checks, tests, build, and source policy.                                                          |
+| [`qodex-analysis.yml`](./qodex-analysis.yml)       | Dependency scan, risk assessment, graph report, PR review, and report artifacts.                             |
+| [`qodex-updates.yml`](./qodex-updates.yml)         | Registry-backed dry-run plans and an explicitly requested bot dry run. No automatic mutation or PR creation. |
+| [`qodex-reusable.yml`](./qodex-reusable.yml)       | Reusable scan, risk, update-plan, review, and full-pipeline entry point.                                     |
+| [`qodex-repair.yml`](./qodex-repair.yml)           | Manually requested, package-targeted repair plans. It does not modify the repository.                        |
+| [`qodex-governance.yml`](./qodex-governance.yml)   | Governance/risk-engine tests and license review for changed dependencies.                                    |
+| [`qodex-maintenance.yml`](./qodex-maintenance.yml) | Scheduled and change-triggered tests for update grouping, cooldowns, and bot behavior.                       |
+| [`qodex-playground.yml`](./qodex-playground.yml)   | Safe, manual package-version inspection with validated input and one-day artifact retention.                 |
+| [`qodex-docs.yml`](./qodex-docs.yml)               | Documentation-site build.                                                                                    |
+| [`qodex-release.yml`](./qodex-release.yml)         | Manually prepared release and publication.                                                                   |
 
-### 1. Scan (`qodex-scan-reusable.yml`)
+The earlier scan/risk/full, bot/update, and reusable workflow files are folded
+into these categories. Graph reports and job summaries replace placeholder
+dashboard output; ownership remains in `CODEOWNERS`.
 
-Scans a repository for dependencies.
+## Reusable workflow
 
-**Usage:**
-
-```yaml
-jobs:
-  scan:
-    uses: qodex/.github/workflows/qodex-scan-reusable.yml@main
-    with:
-      node-version: "22.x"
-      fail-on-findings: false
-      output-format: "json"
-    secrets:
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### 2. Risk Analysis (`qodex-risk-reusable.yml`)
-
-Analyzes dependency risks.
-
-**Usage:**
+Call the reusable pipeline from another workflow and pin `qodex-ref` to a
+reviewed Qodex release or commit:
 
 ```yaml
 jobs:
-  risk:
-    uses: qodex/.github/workflows/qodex-risk-reusable.yml@main
+  qodex:
+    uses: useqodex/qodex/.github/workflows/qodex-reusable.yml@<reviewed-ref>
     with:
-      node-version: "22.x"
-      fail-on-risk: true
-      risk-min-severity: "moderate"
-    secrets:
-      github-token: ${{ secrets.GITHUB_TOKEN }}
+      operation: full
+      qodex_ref: <reviewed-ref>
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      checks: write
 ```
 
-### 3. Update Planning (`qodex-update-reusable.yml`)
-
-Plans and applies dependency updates.
-
-**Usage:**
-
-```yaml
-jobs:
-  update:
-    uses: qodex/.github/workflows/qodex-update-reusable.yml@main
-    with:
-      node-version: "22.x"
-      strategy: "balanced"
-      dry-run: true
-      create-pr: true
-    secrets:
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### 4. Review (`qodex-review-reusable.yml`)
-
-Reviews dependency changes in a PR.
-
-**Usage:**
-
-```yaml
-jobs:
-  review:
-    uses: qodex/.github/workflows/qodex-review-reusable.yml@main
-    with:
-      node-version: "22.x"
-      fail-on-breaking: true
-    secrets:
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### 5. Full Pipeline (`qodex-full-reusable.yml`)
-
-Complete pipeline combining all operations.
-
-**Usage:**
-
-```yaml
-jobs:
-  qodex-pipeline:
-    uses: qodex/.github/workflows/qodex-full-reusable.yml@main
-    with:
-      node-version: "22.x"
-      scan-fail-on-findings: false
-      risk-fail-on-risk: true
-      update-strategy: "balanced"
-      update-dry-run: true
-    secrets:
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-## Inputs
-
-All workflows support these common inputs:
-
-| Input               | Description          | Default       |
-| ------------------- | -------------------- | ------------- |
-| `node-version`      | Node.js version      | `"22.x"`      |
-| `config-path`       | Path to Qodex config | Auto-detected |
-| `working-directory` | Working directory    | `"."`         |
-
-## Outputs
-
-Each workflow provides outputs for chaining:
-
-- **Scan**: `findings-count`, `scan-result-path`
-- **Risk**: `risk-score`, `risk-result-path`
-- **Update**: `updates-planned`, `update-result-path`
-- **Review**: `breaking-changes`, `review-result-path`
-
-## Permissions
-
-Workflows use least-privilege permissions:
-
-- `contents: read` - Required for checkout
-- `pull-requests: write` - For PR comments and creation
-- `checks: write` - For GitHub Checks annotations
-- `security-events: write` - For code scanning alerts (risk workflow)
-
-## Version Compatibility
-
-These workflows are compatible with:
-
-- Qodex Action v1+
-- Node.js 20.x, 22.x
-- npm, pnpm, yarn
-
-## Testing
-
-To test locally:
-
-```bash
-# Using act (https://github.com/nektos/act)
-act -j scan -W .github/workflows/qodex-scan-reusable.yml
-```
+`operation` accepts `full`, `scan`, `risk`, `update`, or `review`. Update
+operations are always dry-run; applying a plan is intentionally not exposed.

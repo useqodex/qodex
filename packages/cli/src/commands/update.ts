@@ -9,12 +9,7 @@ import type {
   UpdateCandidate,
   UpdateType,
 } from "@qodex/domain";
-import {
-  compareSemVer,
-  discoverDependencies,
-  NpmRegistryClient,
-  parseSemVer,
-} from "@qodex/registry";
+import { discoverDependencies, NpmRegistryClient, parseSemVer } from "@qodex/registry";
 import { buildUpdateReport, renderCLI, type UpdateReportData } from "@qodex/reporting";
 import {
   defaultStrategyConfig,
@@ -27,10 +22,10 @@ import {
   type UpdateStrategy,
   validateUpdatePlan,
 } from "@qodex/updates";
-import type { QodexConfig } from "../config";
-import { ExitCode } from "../exit-codes";
-import type { OutputFormat } from "../output";
-import { formatJson } from "../output";
+import type { QodexConfig } from "../config.js";
+import { ExitCode } from "../exit-codes.js";
+import type { OutputFormat } from "../output.js";
+import { formatJson } from "../output.js";
 
 interface UpdateOptions {
   format: OutputFormat | undefined;
@@ -153,7 +148,7 @@ async function fetchUpdateCandidates(
   registryClient: NpmRegistryClient,
   strategyConfig: StrategyConfig,
   options: UpdateOptions,
-): Promise<UpdateCandidate[]> {
+): Promise<{ candidates: UpdateCandidate[]; errors: Array<{ package: string; error: string }> }> {
   const candidates: UpdateCandidate[] = [];
   const now = new Date().toISOString();
   const errors: Array<{ package: string; error: string }> = [];
@@ -234,10 +229,7 @@ async function fetchUpdateCandidates(
     }
   }
 
-  // Attach errors to the candidates array for reporting
-  (candidates as any)._errors = errors;
-
-  return candidates;
+  return { candidates, errors };
 }
 
 export async function cmdUpdate(
@@ -306,22 +298,57 @@ export async function cmdUpdate(
   const snapshot = createRepositorySnapshot(discovery.repository);
   const registryClient = new NpmRegistryClient();
 
-  const candidates = await fetchUpdateCandidates(
+  const { candidates, errors: fetchErrors } = await fetchUpdateCandidates(
     discovery.records,
     registryClient,
     strategyConfig,
     options,
   );
 
-  // Report any per-package errors from fetchUpdateCandidates
-  const fetchErrors = (candidates as any)._errors ?? [];
   if (fetchErrors.length > 0) {
-    discovery.errors.push(...fetchErrors.map((e: any) => `Failed to check updates for ${e.package}: ${e.error}`));
+    discovery.errors.push(
+      ...fetchErrors.map((error) => `Failed to check updates for ${error.package}: ${error.error}`),
+    );
   }
 
   const filteredCandidates = filterCandidates(candidates, strategyConfig);
 
   const plan = generateUpdatePlan(filteredCandidates, snapshot, "0.1.0", undefined);
+
+  if (plan.updates.length === 0) {
+    const reportData: UpdateReportData = {
+      strategy: strategyConfig.strategy,
+      dryRun,
+      planId: plan.planId,
+      generatedAt: plan.generatedAt,
+      summary: summarizePlan(plan),
+      updates: plan.updates,
+      groups: plan.groups,
+      conflicts: plan.conflicts,
+      exclusions: plan.exclusions,
+      warnings: plan.warnings,
+      validationRequirements: plan.validationRequirements,
+      errors: discovery.errors,
+      executionMeta: {
+        version: "0.1.0",
+        commitSha: "local",
+        branch: "local",
+        startTime: new Date(startTime).toISOString(),
+        durationMs: Date.now() - startTime,
+        mode: "update",
+      },
+    };
+    const report = buildUpdateReport(reportData);
+    const output =
+      outputFormat === "json"
+        ? formatJson(reportData)
+        : renderCLI(report, { useColor: true, verbose: true });
+
+    return {
+      exitCode: discovery.errors.length > 0 ? ExitCode.ValidationError : ExitCode.Success,
+      output,
+    };
+  }
 
   // Validate the update plan before execution
   const validation = validateUpdatePlan(plan);

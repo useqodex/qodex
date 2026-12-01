@@ -18,19 +18,14 @@ Qodex enables developers to discover, update, analyze, test, review, and maintai
 
 ## Installation
 
-Qodex is not yet published to the npm registry. For now, install from GitHub:
-
-```bash
-npm install --save-dev github:useqodex/qodex#main
-```
-
-Or clone and build locally:
+Qodex is not yet published to the npm registry. The CLI is currently available from a source checkout:
 
 ```bash
 git clone https://github.com/useqodex/qodex.git
 cd qodex
-npm install
+npm ci
 npm run build
+node packages/cli/dist/cli.js --help
 ```
 
 ## Usage

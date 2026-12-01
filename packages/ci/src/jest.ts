@@ -6,9 +6,9 @@ import type {
   TestRun,
   TestStatus,
   TestSuite,
-} from "./types";
+} from "./contracts";
 
-const JEST_STATUS_MAP: Record<string, TestStatus> = {
+const jestStatusMap: Record<string, TestStatus> = {
   passed: "passed",
   failed: "failed",
   skipped: "skipped",
@@ -17,7 +17,7 @@ const JEST_STATUS_MAP: Record<string, TestStatus> = {
   disabled: "skipped",
 };
 
-const CATEGORY_PATTERNS: Array<{ pattern: RegExp; category: FailureCategory }> = [
+const categoryPatterns: Array<{ pattern: RegExp; category: FailureCategory }> = [
   {
     pattern:
       /expect.*to.*equal|assert|expect.*toBe|expect.*toEqual|expect.*toMatch|expect.*toContain|expect.*toThrow/i,
@@ -31,7 +31,7 @@ const CATEGORY_PATTERNS: Array<{ pattern: RegExp; category: FailureCategory }> =
 
 function categorizeFailure(message: string, type: string): FailureCategory {
   const combined = `${message} ${type}`.toLowerCase();
-  for (const { pattern, category } of CATEGORY_PATTERNS) {
+  for (const { pattern, category } of categoryPatterns) {
     if (pattern.test(combined)) return category;
   }
   return "unknown";
@@ -84,7 +84,7 @@ function parseTestResults(results: unknown): TestRun {
     const testCases = tr.testResults || [];
     for (const tc of testCases) {
       const name = tc.fullName || tc.title || "unknown";
-      const status = JEST_STATUS_MAP[tc.status || ""] || "failed";
+      const status = jestStatusMap[tc.status || ""] || "failed";
       const duration = tc.duration || 0;
 
       let failure: TestFailure | undefined;

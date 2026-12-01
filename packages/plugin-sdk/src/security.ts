@@ -56,7 +56,7 @@ export interface SecurityPolicy {
   allowSubprocessExecution: boolean;
 }
 
-export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
+export const defaultSecurityPolicy: SecurityPolicy = {
   defaultPermissions: {
     filesystem: {
       read: [
@@ -199,7 +199,7 @@ export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
 // ============================================================================
 
 export class PermissionValidator {
-  constructor(private policy: SecurityPolicy = DEFAULT_SECURITY_POLICY) {}
+  constructor(private policy: SecurityPolicy = defaultSecurityPolicy) {}
 
   validateManifest(manifest: PluginManifest): PermissionValidationResult {
     const errors: string[] = [];

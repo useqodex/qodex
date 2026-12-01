@@ -107,7 +107,7 @@
 
 - [x] **README.md** - Updated installation URL
 - [x] **SECURITY.md** - Comprehensive policy
-- [x] **RELEASE_VERIFICATION.md** - Verification guide
+- [x] **release-verification.md** - Verification guide
 - [x] **Bot Documentation**
   - [x] GitHub App setup
   - [x] Self-hosted runner setup
@@ -117,6 +117,7 @@
 ## Pre-Deployment Checklist
 
 ### GitHub App Setup
+
 - [ ] Create GitHub App with documented permissions
 - [ ] Generate and securely store private key
 - [ ] Install on target organization/repositories
@@ -124,6 +125,7 @@
 - [ ] Configure webhook (optional)
 
 ### Runner Provisioning
+
 - [ ] Provision self-hosted runner(s) per `docs/self-hosted-runner.md`
 - [ ] Apply network egress controls
 - [ ] Register runner with labels: `qodex,bot,dependency-updates`
@@ -131,7 +133,9 @@
 - [ ] Test with sample workflow
 
 ### Secrets Configuration
+
 Add to GitHub repository/organization secrets:
+
 - [ ] `QODEX_APP_ID` - GitHub App ID
 - [ ] `QODEX_PRIVATE_KEY` - GitHub App private key (PEM)
 - [ ] `QODEX_INSTALLATION_ID` - Installation ID
@@ -139,6 +143,7 @@ Add to GitHub repository/organization secrets:
 - [ ] `NPM_TOKEN` - For publishing (release workflow)
 
 ### Configuration
+
 - [ ] Create `config.json` from `config.example.json`
 - [ ] Set `cooldownDays` (7-14)
 - [ ] Set `dryRunDefault: true`
@@ -146,6 +151,7 @@ Add to GitHub repository/organization secrets:
 - [ ] Set `schedules` for detector/executor
 
 ### Testing
+
 - [ ] Run detector manually: `npm run detector`
 - [ ] Run executor in dry-run: `npm run executor`
 - [ ] Verify PR creation with labels
@@ -154,6 +160,7 @@ Add to GitHub repository/organization secrets:
 - [ ] Verify cooldown prevents rapid re-updates
 
 ### Monitoring
+
 - [ ] Set up alerts for:
   - [ ] Runner offline
   - [ ] Workflow failures
@@ -165,18 +172,21 @@ Add to GitHub repository/organization secrets:
 ## Post-Deployment
 
 ### Week 1
+
 - [ ] Monitor detector runs (every 6 hours)
 - [ ] Verify executor creates PRs correctly
 - [ ] Check gatekeeper blocks unapproved PRs
 - [ ] Review audit log for completeness
 
 ### Month 1
+
 - [ ] Review cooldown effectiveness
 - [ ] Analyze update success rate
 - [ ] Adjust schedules if needed
 - [ ] Rotate GitHub App private key
 
 ### Ongoing
+
 - [ ] Monthly runner updates
 - [ ] Quarterly disaster recovery test
 - [ ] Annual threat model review
@@ -185,6 +195,7 @@ Add to GitHub repository/organization secrets:
 ## Rollback Plan
 
 If issues detected:
+
 1. Disable bot workflow: `gh workflow disable qodex-bot.yml`
 2. Revoke GitHub App installation
 3. Stop self-hosted runners
@@ -193,15 +204,15 @@ If issues detected:
 
 ## Success Metrics
 
-| Metric | Target |
-|--------|--------|
-| Detector scan latency | < 5 min |
-| Executor PR creation | < 10 min |
-| Gatekeeper check latency | < 2 min |
-| Audit log write latency | < 100 ms |
-| Cooldown compliance | 100% |
-| False positive rate | < 5% |
-| Mean time to merge | < 24 hrs |
+| Metric                   | Target   |
+| ------------------------ | -------- |
+| Detector scan latency    | < 5 min  |
+| Executor PR creation     | < 10 min |
+| Gatekeeper check latency | < 2 min  |
+| Audit log write latency  | < 100 ms |
+| Cooldown compliance      | 100%     |
+| False positive rate      | < 5%     |
+| Mean time to merge       | < 24 hrs |
 
 ## Forbidden Actions (Enforced)
 

@@ -18,8 +18,88 @@ import type {
   Service,
 } from "./types";
 
+export interface CycloneDxComponent {
+  type?: string | undefined;
+  bomRef?: string | undefined;
+  supplier?:
+    | {
+        name: string;
+        url?: string[] | undefined;
+        contact?:
+          | Array<{ name: string; email?: string | undefined; phone?: string | undefined }>
+          | undefined;
+      }
+    | undefined;
+  publisher?: string | undefined;
+  group?: string | undefined;
+  name: string;
+  version?: string | undefined;
+  description?: string | undefined;
+  hashes?: Array<{ alg: string; content: string }> | undefined;
+  licenses?:
+    | Array<{
+        license?:
+          | {
+              id?: string | undefined;
+              name?: string | undefined;
+              url?: string | undefined;
+            }
+          | undefined;
+        expression?: string | undefined;
+      }>
+    | undefined;
+  copyright?: string | undefined;
+  cpe?: string | undefined;
+  purl?: string | undefined;
+  externalReferences?:
+    | Array<{
+        type: string;
+        url: string;
+        comment?: string | undefined;
+        hashes?: Array<{ alg: string; content: string }> | undefined;
+      }>
+    | undefined;
+  properties?: Array<{ name: string; value: string }> | undefined;
+  components?: CycloneDxComponent[] | undefined;
+}
+
+interface CycloneDxService {
+  bomRef?: string | undefined;
+  name: string;
+  version?: string | undefined;
+  description?: string | undefined;
+  supplier?: { name: string; url?: string[] | undefined } | undefined;
+  licenses?:
+    | Array<{
+        license?:
+          | {
+              id?: string | undefined;
+              name?: string | undefined;
+              url?: string | undefined;
+            }
+          | undefined;
+        expression?: string | undefined;
+      }>
+    | undefined;
+  externalReferences?:
+    | Array<{
+        type: string;
+        url: string;
+        comment?: string | undefined;
+      }>
+    | undefined;
+  properties?: Array<{ name: string; value: string }> | undefined;
+  services?: CycloneDxService[] | undefined;
+  data?:
+    | Array<{
+        classification: string;
+        content?: string | undefined;
+      }>
+    | undefined;
+}
+
 // CycloneDX 1.6 Schema
-const CycloneDxComponentSchema: z.ZodTypeAny = z
+const CycloneDxComponentSchema: z.ZodType<CycloneDxComponent> = z
   .object({
     type: z.string().optional(),
     bomRef: z.string().optional(),
@@ -129,7 +209,7 @@ const CycloneDxComponentSchema: z.ZodTypeAny = z
   })
   .passthrough();
 
-const CycloneDxServiceSchema: z.ZodTypeAny = z
+const CycloneDxServiceSchema: z.ZodType<CycloneDxService> = z
   .object({
     bomRef: z.string().optional(),
     name: z.string(),
@@ -301,8 +381,6 @@ const CycloneDxDocumentSchema = z
   .passthrough();
 
 export type CycloneDxDocument = z.infer<typeof CycloneDxDocumentSchema>;
-export type CycloneDxComponent = z.infer<typeof CycloneDxComponentSchema>;
-
 export function parseCycloneDx(json: string): SbomParseResult {
   const parsed = JSON.parse(json);
   const result = CycloneDxDocumentSchema.safeParse(parsed);
@@ -374,55 +452,45 @@ function convertCycloneDxToInternal(cdx: CycloneDxDocument): SbomDocument {
 }
 
 function convertCycloneDxComponent(comp: CycloneDxComponent): ComponentIdentity {
-  const hashes: Hash[] = (comp.hashes ?? []).map(
-    (h: z.infer<typeof CycloneDxComponentSchema>["hashes"][0]) => ({
-      algorithm: mapCdxAlgorithm(h.alg),
-      value: h.content,
-    }),
-  );
+  const hashes: Hash[] = (comp.hashes ?? []).map((h) => ({
+    algorithm: mapCdxAlgorithm(h.alg),
+    value: h.content,
+  }));
 
-  const licenses: LicenseInfo[] = (comp.licenses ?? []).map(
-    (l: z.infer<typeof CycloneDxComponentSchema>["licenses"][0]) => {
-      if (l.expression)
-        return {
-          expression: l.expression,
-          license: { id: l.expression, name: "", text: "", url: "" },
-        };
-      if (l.license)
-        return {
-          expression: "",
-          license: {
-            id: l.license.id ?? "",
-            name: l.license.name ?? "",
-            text: "",
-            url: l.license.url ?? "",
-          },
-        };
-      return { expression: "", license: { id: "", name: "", text: "", url: "" } };
-    },
-  );
+  const licenses: LicenseInfo[] = (comp.licenses ?? []).map((l) => {
+    if (l.expression)
+      return {
+        expression: l.expression,
+        license: { id: l.expression, name: "", text: "", url: "" },
+      };
+    if (l.license)
+      return {
+        expression: "",
+        license: {
+          id: l.license.id ?? "",
+          name: l.license.name ?? "",
+          text: "",
+          url: l.license.url ?? "",
+        },
+      };
+    return { expression: "", license: { id: "", name: "", text: "", url: "" } };
+  });
 
-  const externalReferences: ExternalReference[] = (comp.externalReferences ?? []).map(
-    (ref: z.infer<typeof CycloneDxComponentSchema>["externalReferences"][0]) => ({
-      type: ref.type,
-      url: ref.url,
-      comment: ref.comment ?? "",
-      hashes:
-        ref.hashes?.map(
-          (h: z.infer<typeof CycloneDxComponentSchema>["externalReferences"][0]["hashes"][0]) => ({
-            algorithm: mapCdxAlgorithm(h.alg),
-            value: h.content,
-          }),
-        ) ?? [],
-    }),
-  );
+  const externalReferences: ExternalReference[] = (comp.externalReferences ?? []).map((ref) => ({
+    type: ref.type,
+    url: ref.url,
+    comment: ref.comment ?? "",
+    hashes:
+      ref.hashes?.map((h) => ({
+        algorithm: mapCdxAlgorithm(h.alg),
+        value: h.content,
+      })) ?? [],
+  }));
 
-  const properties: Property[] = (comp.properties ?? []).map(
-    (p: z.infer<typeof CycloneDxComponentSchema>["properties"][0]) => ({
-      name: p.name,
-      value: p.value,
-    }),
-  );
+  const properties: Property[] = (comp.properties ?? []).map((p) => ({
+    name: p.name,
+    value: p.value,
+  }));
 
   const supplier: Party = comp.supplier
     ? {
@@ -448,10 +516,7 @@ function convertCycloneDxComponent(comp: CycloneDxComponent): ComponentIdentity 
     supplier,
     publisher: { name: comp.publisher ?? "", url: "", contact: "" },
     group: comp.group ?? "",
-    components:
-      comp.components?.map((c: z.infer<typeof CycloneDxComponentSchema>) =>
-        convertCycloneDxComponent(c),
-      ) ?? [],
+    components: comp.components?.map((c) => convertCycloneDxComponent(c)) ?? [],
   };
 }
 
@@ -465,7 +530,7 @@ function convertCycloneDxService(svc: z.infer<typeof CycloneDxServiceSchema>): S
       ? { name: svc.supplier.name, url: "", contact: "" }
       : { name: "", url: "", contact: "" },
     licenses:
-      svc.licenses?.map((l: z.infer<typeof CycloneDxServiceSchema>["licenses"][0]) =>
+      svc.licenses?.map((l) =>
         l.expression
           ? { expression: l.expression, license: { id: l.expression, name: "", text: "", url: "" } }
           : {
@@ -479,28 +544,24 @@ function convertCycloneDxService(svc: z.infer<typeof CycloneDxServiceSchema>): S
             },
       ) ?? [],
     externalReferences:
-      svc.externalReferences?.map(
-        (ref: z.infer<typeof CycloneDxServiceSchema>["externalReferences"][0]) => ({
-          type: ref.type,
-          url: ref.url,
-          comment: ref.comment ?? "",
-          hashes: [],
-        }),
-      ) ?? [],
+      svc.externalReferences?.map((ref) => ({
+        type: ref.type,
+        url: ref.url,
+        comment: ref.comment ?? "",
+        hashes: [],
+      })) ?? [],
     properties:
-      svc.properties?.map((p: z.infer<typeof CycloneDxServiceSchema>["properties"][0]) => ({
+      svc.properties?.map((p) => ({
         name: p.name,
         value: p.value,
       })) ?? [],
-    services:
-      svc.services?.map((s: z.infer<typeof CycloneDxServiceSchema>) =>
-        convertCycloneDxService(s),
-      ) ?? [],
-    data: svc.data?.map((d: z.infer<typeof CycloneDxServiceSchema>["data"][0]) => ({
-      type: d.classification,
-      value: d.content ?? "",
-      content: d.content ?? "",
-    })),
+    services: svc.services?.map((s) => convertCycloneDxService(s)) ?? [],
+    data:
+      svc.data?.map((d) => ({
+        type: d.classification,
+        value: d.content ?? "",
+        content: d.content ?? "",
+      })) ?? [],
   };
 }
 

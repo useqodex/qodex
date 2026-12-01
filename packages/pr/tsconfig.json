@@ -7,13 +7,9 @@
     "declarationDir": "dist/types",
     "composite": true,
     "paths": {
-      "@qodex/pr": ["packages/pr/src"]
+      "@qodex/pr": ["./src"]
     }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "*.test.ts"]
 }
-
-
-
-

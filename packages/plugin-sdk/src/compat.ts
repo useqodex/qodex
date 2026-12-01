@@ -43,10 +43,16 @@ export function parseApiVersion(version: string): ApiVersion {
   if (!match) {
     throw new Error(`Invalid version format: ${version}`);
   }
+  const major = match[1];
+  const minor = match[2];
+  const patch = match[3];
+  if (major === undefined || minor === undefined || patch === undefined) {
+    throw new Error(`Invalid version format: ${version}`);
+  }
   const result: ApiVersion = {
-    major: parseInt(match[1]!, 10),
-    minor: parseInt(match[2]!, 10),
-    patch: parseInt(match[3]!, 10),
+    major: parseInt(major, 10),
+    minor: parseInt(minor, 10),
+    patch: parseInt(patch, 10),
   };
   if (match[4]) result.prerelease = match[4];
   if (match[5]) result.build = match[5];

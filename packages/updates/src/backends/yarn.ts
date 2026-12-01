@@ -1,6 +1,6 @@
 // Yarn execution backend
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export interface YarnExecutionOptions extends BackendExecutionOptions {
   workspace?: string;

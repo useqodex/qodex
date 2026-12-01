@@ -198,7 +198,7 @@ export interface CustomRule {
   enabled: boolean;
 }
 
-export const DEFAULT_REVIEW_CONFIG: ReviewConfig = {
+export const defaultReviewConfig: ReviewConfig = {
   enabledCategories: [
     "dependency",
     "manifest",

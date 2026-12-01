@@ -4,9 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g., 1.0.0)"
+        description: "Exact release version; leave blank to use the release type"
         type: string
-        required: true
+        required: false
+        default: ""
       release-type:
         description: "Release type"
         type: choice
@@ -43,6 +44,15 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Require the protected main branch
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+            echo "Releases must be run from the protected main branch." >&2
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -71,19 +81,6 @@ jobs:
       - name: Run tests
         run: npm run test
 
-      - name: Generate SBOM
-        uses: actions/sbom-generator@02d797c26518e2c16e6f7e3e5b0c6a2c1d8e4f3a # v1.0.0
-        with:
-          output-format: spdx-json
-          output-file: sbom.spdx.json
-
-      - name: Upload SBOM as artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: sbom
-          path: sbom.spdx.json
-          retention-days: 90
-
       - name: Get current version
         id: current-version
         run: |
@@ -92,43 +89,96 @@ jobs:
 
       - name: Determine new version
         id: new-version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          RELEASE_TYPE: ${{ inputs.release-type }}
         run: |
           CURRENT_VERSION="${{ steps.current-version.outputs.version }}"
-          RELEASE_TYPE="${{ github.event.inputs.release-type }}"
 
           # Parse current version
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
           PATCH=${PATCH%%-*}
 
-          case "$RELEASE_TYPE" in
-            major)
-              NEW_VERSION="$((MAJOR + 1)).0.0"
-              ;;
-            minor)
-              NEW_VERSION="${MAJOR}.$((MINOR + 1)).0"
-              ;;
-            patch)
-              NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
-              ;;
-            prerelease)
-              NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}-rc.1"
-              ;;
-          esac
+          if [ -n "$VERSION_INPUT" ]; then
+            NEW_VERSION="$VERSION_INPUT"
+          else
+            case "$RELEASE_TYPE" in
+              major)
+                NEW_VERSION="$((MAJOR + 1)).0.0"
+                ;;
+              minor)
+                NEW_VERSION="${MAJOR}.$((MINOR + 1)).0"
+                ;;
+              patch)
+                NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+                ;;
+              prerelease)
+                NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}-rc.1"
+                ;;
+              *)
+                echo "Unsupported release type: $RELEASE_TYPE" >&2
+                exit 1
+                ;;
+            esac
+          fi
 
-          # Override with manual version if provided
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            NEW_VERSION="${{ github.event.inputs.version }}"
+          if [[ ! "$NEW_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid semantic version: $NEW_VERSION" >&2
+            exit 1
           fi
 
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
           echo "previous_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
 
       - name: Update package versions
+        env:
+          NEW_VERSION: ${{ steps.new-version.outputs.version }}
         run: |
-          npm version ${{ steps.new-version.outputs.version }} --no-git-tag-version --workspaces --include-workspace-root
+          npm version "$NEW_VERSION" --no-git-tag-version --workspaces --include-workspace-root
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const version = process.env.NEW_VERSION;
+          const workspaceDirs = ["apps", "packages", "tools"];
+          const packages = new Map();
+          for (const workspaceDir of workspaceDirs) {
+            if (!fs.existsSync(workspaceDir)) continue;
+            for (const entry of fs.readdirSync(workspaceDir, { withFileTypes: true })) {
+              if (!entry.isDirectory()) continue;
+              const file = path.join(workspaceDir, entry.name, "package.json");
+              if (!fs.existsSync(file)) continue;
+              const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (manifest.name) packages.set(manifest.name, file);
+            }
+          }
+          for (const file of packages.values()) {
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            let changed = false;
+            for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+              for (const [name, current] of Object.entries(manifest[field] ?? {})) {
+                if (packages.has(name) && current !== `file:${path.relative(path.dirname(file), path.dirname(packages.get(name))).replaceAll("\\", "/")}`) {
+                  manifest[field][name] = version;
+                  changed = true;
+                }
+              }
+            }
+            if (changed) fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+          }
+          NODE
+          npm install --package-lock-only
 
       - name: Build with new versions
         run: npm run build
+
+      - name: Generate SBOM
+        run: npm sbom --sbom-format=spdx > sbom.spdx.json
+
+      - name: Upload SBOM as artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: sbom.spdx.json
+          retention-days: 90
 
       - name: Generate changelog
         id: changelog
@@ -169,20 +219,19 @@ jobs:
           echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Create release commit
+        env:
+          NEW_VERSION: ${{ steps.new-version.outputs.version }}
         run: |
           git config user.name "qodex-bot"
           git config user.email "qodex@users.noreply.github.com"
-          git add -A
-          git commit -m "chore: release v${{ steps.new-version.outputs.version }}" || true
+          git add package.json package-lock.json apps packages tools changelog.md
+          git commit -m "chore: release v$NEW_VERSION"
 
       - name: Create git tag
+        env:
+          NEW_VERSION: ${{ steps.new-version.outputs.version }}
         run: |
-          git tag -s -a "v${{ steps.new-version.outputs.version }}" -m "Release v${{ steps.new-version.outputs.version }}"
-
-      - name: Push changes
-        run: |
-          git push origin HEAD:${{ github.ref_name }}
-          git push origin "v${{ steps.new-version.outputs.version }}"
+          git tag -a "v$NEW_VERSION" -m "Release v$NEW_VERSION"
 
       - name: Publish to npm with provenance
         if: github.event.inputs.draft != 'true'
@@ -190,22 +239,32 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      - name: Push changes
+        env:
+          NEW_VERSION: ${{ steps.new-version.outputs.version }}
+        run: |
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          git push origin "v$NEW_VERSION"
+
       - name: Generate checksums for release artifacts
         if: github.event.inputs.draft != 'true'
         run: |
           mkdir -p dist-artifacts
-          # Generate SHA256 checksums for all published packages
-          for pkg in packages/*/; do
-            if [ -f "${pkg}package.json" ]; then
-              name=$(node -p "require('./${pkg}package.json').name")
-              version=$(node -p "require('./${pkg}package.json').version")
-              # Download the published package to verify
-              npm pack "${pkg}" --dry-run 2>/dev/null | tail -1 | xargs -I {} sh -c 'sha256sum {} >> dist-artifacts/checksums.txt' 2>/dev/null || true
+          for package_json in packages/*/package.json; do
+            [ -f "$package_json" ] || continue
+            package_dir="${package_json%/package.json}"
+            if node -e 'process.exit(require("./" + process.argv[1]).private === true ? 0 : 1)' "$package_json"; then
+              continue
             fi
+            npm pack "$package_dir" --pack-destination dist-artifacts
           done
-          # Also checksum the root package
-          npm pack --dry-run 2>/dev/null | tail -1 | xargs -I {} sh -c 'sha256sum {} >> dist-artifacts/checksums.txt' 2>/dev/null || true
-          cat dist-artifacts/checksums.txt
+          shopt -s nullglob
+          packages=(dist-artifacts/*.tgz)
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "No public workspace packages were packed." >&2
+            exit 1
+          fi
+          sha256sum "${packages[@]}" > dist-artifacts/checksums.txt
 
       - name: Upload checksums
         if: github.event.inputs.draft != 'true'

@@ -1,19 +1,4 @@
 export * from "./code-impact";
-export {
-  classifyFile,
-  createEmptyClassification,
-  findTestRelationships,
-  isTestFile,
-} from "./file-classification";
-export * from "./git-diff";
-export {
-  extractPackageReferencesFromImports,
-  extractSymbols,
-  parseFile,
-  parseImports,
-} from "./import-parser";
-export * from "./language-adapter";
-export * from "./symbol-mapper";
 export type {
   AffectedSymbol,
   BreakingChange,
@@ -33,5 +18,21 @@ export type {
   SymbolKind,
   TestImpact,
   TestRelationship,
-} from "./types";
-export { defaultCodeIntelligenceConfig } from "./types";
+} from "./contracts";
+export { defaultCodeIntelligenceConfig } from "./contracts";
+export * from "./dependency-reachability";
+export {
+  classifyFile,
+  createEmptyClassification,
+  findTestRelationships,
+  isTestFile,
+} from "./file-classification";
+export * from "./git-diff";
+export {
+  extractPackageReferencesFromImports,
+  extractSymbols,
+  parseFile,
+  parseImports,
+} from "./import-parser";
+export * from "./language-adapter";
+export * from "./symbol-mapper";

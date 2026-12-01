@@ -2,7 +2,7 @@
 
 import { ExitCode } from "../exit-codes.js";
 
-const COMMANDS = [
+const commands = [
   "scan",
   "inspect",
   "graph",
@@ -14,13 +14,14 @@ const COMMANDS = [
   "report",
   "policy",
   "ci",
+  "reachability",
   "review",
   "init",
   "config",
   "completion",
 ];
 
-const GLOBAL_OPTIONS = [
+const globalOptions = [
   "--format",
   "--dry-run",
   "--progress",
@@ -31,7 +32,7 @@ const GLOBAL_OPTIONS = [
   "--version",
 ];
 
-const COMMAND_OPTIONS: Record<string, string[]> = {
+const commandOptions: Record<string, string[]> = {
   scan: ["--include-transitive", "--include-dev", "--include-optional"],
   inspect: ["--registry"],
   graph: ["--format", "--depth", "--focus"],
@@ -58,10 +59,10 @@ _qodex_completion() {
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
 
   # Global options
-  local global_opts="${GLOBAL_OPTIONS.join(" ")}"
+  local global_opts="${globalOptions.join(" ")}"
 
   # Commands
-  local commands="${COMMANDS.join(" ")}"
+  local commands="${commands.join(" ")}"
 
   # Complete commands
   if [[ \${COMP_CWORD} -eq 1 ]]; then
@@ -77,7 +78,7 @@ _qodex_completion() {
 
   # Command-specific options
   local cmd="\${COMP_WORDS[1]}"
-  local cmd_opts="\${COMMAND_OPTIONS[cmd] || ''}"
+  local cmd_opts="\${commandOptions[cmd] || ''}"
   if [[ \${cmd_opts} ]]; then
     COMPREPLY=( $(compgen -W "\${cmd_opts}" -- \${cur}) )
     return 0
@@ -102,20 +103,20 @@ _qodex() {
   local curcontext="$curcontext" context state state_descr line
 
   _arguments -C \\
-    '${GLOBAL_OPTIONS.join(" ")}' \\
+    '${globalOptions.join(" ")}' \\
     '*:command:->cmds' \\
     '*::arg:->args'
 
   case $state in
     cmds)
       commands=(
-        ${COMMANDS.map((c) => `"${c}:${getCommandDescription(c)}"`).join(" ")}
+        ${commands.map((c) => `"${c}:${getCommandDescription(c)}"`).join(" ")}
       )
       _describe -t commands "qodex commands" commands
       ;;
     args)
       case $words[1] in
-${Object.entries(COMMAND_OPTIONS)
+${Object.entries(commandOptions)
   .map(
     ([cmd, opts]) =>
       `        ${cmd})
@@ -155,7 +156,7 @@ function getCommandDescription(cmd: string): string {
 
 function generateFishCompletion(): string {
   return `# qodex fish completion
-complete -c qodex -f -n "__fish_use_subcommand" -a "${COMMANDS.join(" ")}"
+complete -c qodex -f -n "__fish_use_subcommand" -a "${commands.join(" ")}"
 
 # Global options
 complete -c qodex -f -n "not __fish_seen_subcommand" -l format -d "Output format (json/markdown)" -a "json markdown"
@@ -173,8 +174,8 @@ function generatePowerShellCompletion(): string {
   return `Register-ArgumentCompleter -Native -CommandName qodex -ScriptBlock {
   param($commandName, $wordToComplete, $cursorPosition)
 
-  $commands = @(${COMMANDS.map((c) => `"${c}"`).join(", ")})
-  $globalOpts = @(${GLOBAL_OPTIONS.map((o) => `"${o}"`).join(", ")})
+  $commands = @(${commands.map((c) => `"${c}"`).join(", ")})
+  $globalOpts = @(${globalOptions.map((o) => `"${o}"`).join(", ")})
 
   # Get the current command line
   $line = $wordToComplete

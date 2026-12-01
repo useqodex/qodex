@@ -16,10 +16,16 @@ export function parse(version: string): ParsedVersion {
   if (!match) {
     throw new Error(`Invalid version format: ${version}`);
   }
+  const major = match[1];
+  const minor = match[2];
+  const patch = match[3];
+  if (major === undefined || minor === undefined || patch === undefined) {
+    throw new Error(`Invalid version format: ${version}`);
+  }
   return {
-    major: parseInt(match[1]!, 10),
-    minor: parseInt(match[2]!, 10),
-    patch: parseInt(match[3]!, 10),
+    major: parseInt(major, 10),
+    minor: parseInt(minor, 10),
+    patch: parseInt(patch, 10),
     prerelease: match[4] ? match[4].split(".") : [],
     build: match[5] ? match[5].split(".") : [],
   };
@@ -183,7 +189,10 @@ export function inc(
       return `${parsed.major}.${parsed.minor}.${parsed.patch + 1}-${prereleaseId ?? "alpha"}.0`;
     case "prerelease":
       if (parsed.prerelease.length > 0) {
-        const last = parsed.prerelease[parsed.prerelease.length - 1]!;
+        const last = parsed.prerelease.at(-1);
+        if (last === undefined) {
+          return `${parsed.major}.${parsed.minor}.${parsed.patch}-${prereleaseId ?? "alpha"}.0`;
+        }
         const num = parseInt(last, 10);
         if (!Number.isNaN(num)) {
           return `${parsed.major}.${parsed.minor}.${parsed.patch}-${parsed.prerelease.slice(0, -1).join(".")}.${num + 1}`;

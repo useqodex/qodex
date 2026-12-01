@@ -17,8 +17,8 @@ export {
 } from "./handlers.js";
 export { createMcpServer, startServer } from "./server.js";
 export {
-  AGENT_SKILLS,
   type AgentSkill,
+  agentSkills,
   getAllSkills,
   getSkill,
   getSkillNames,
@@ -53,7 +53,7 @@ export type {
   VersionsRequest,
   VersionsResponse,
 } from "./types.js";
-export { TOOL_DEFINITIONS } from "./types.js";
+export { toolDefinitions } from "./types.js";
 
 // Start server if run directly
 if (import.meta.url === `file://${process.argv[1]}`) {

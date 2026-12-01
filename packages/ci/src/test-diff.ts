@@ -1,4 +1,4 @@
-import type { TestCase, TestCaseChange, TestDiff, TestRun } from "./types";
+import type { TestCase, TestCaseChange, TestDiff, TestRun } from "./contracts";
 
 export function computeTestDiff(baseline: TestRun, candidate: TestRun): TestDiff {
   const baselineTests = flattenTests(baseline);

@@ -133,7 +133,7 @@ export interface SbomGenerationOptions {
   includeFileHashes?: boolean;
 }
 
-export const SPDX_LICENSE_IDS = [
+export const spdxLicenseIds = [
   "Apache-2.0",
   "MIT",
   "BSD-3-Clause",
@@ -154,10 +154,10 @@ export const SPDX_LICENSE_IDS = [
   "0BSD",
 ] as const;
 
-export type SpdxLicenseId = (typeof SPDX_LICENSE_IDS)[number];
+export type SpdxLicenseId = (typeof spdxLicenseIds)[number];
 
 export function isValidSpdxLicenseId(id: string): id is SpdxLicenseId {
-  return SPDX_LICENSE_IDS.includes(id as SpdxLicenseId);
+  return spdxLicenseIds.includes(id as SpdxLicenseId);
 }
 
 export function normalizeLicenseId(id: string): string {

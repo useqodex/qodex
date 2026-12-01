@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { FileClassification, ImportStatement } from "./contracts";
 import {
   classifyFile,
   createEmptyClassification,
@@ -6,7 +7,6 @@ import {
   findTestRelationships,
   isTestFile,
 } from "./file-classification";
-import type { FileClassification, ImportStatement } from "./types";
 
 describe("file-classification", () => {
   describe("classifyFile", () => {

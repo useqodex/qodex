@@ -1,14 +1,10 @@
 // Execution backends for all supported ecosystems
 
-import { tmpdir } from "node:os";
-import { mkdtemp, rm, cp, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
 import {
-  type ExecutionBackend,
   type BackendExecutionOptions,
-  type ExecutionResult,
   type BackendUpdateEntry,
+  type ExecutionBackend,
+  type ExecutionResult,
   validatePackageName,
   validateVersion,
 } from "./types.js";
@@ -18,18 +14,16 @@ export * as java from "./java.js";
 export * as pnpm from "./pnpm.js";
 export * as python from "./python.js";
 export * as rust from "./rust.js";
-export * as yarn from "./yarn.js";
-
 export {
-  type ExecutionBackend,
   type BackendExecutionOptions,
-  type ExecutionResult,
   type BackendUpdateEntry,
+  type ExecutionBackend,
+  type ExecutionResult,
   validatePackageName,
   validateVersion,
 } from "./types.js";
-
-export { createIsolatedWorkspace, applyWorkspaceChanges } from "./workspace.js";
+export { applyWorkspaceChanges, createIsolatedWorkspace } from "./workspace.js";
+export * as yarn from "./yarn.js";
 
 /**
  * Executes an update using the appropriate backend for the given entry.
@@ -238,9 +232,10 @@ async function executeNpmUpdate(
   }
 
   // Use isolated workspace if requested
-  const workingDir = options.isolatedWorkspace && options.isolatedWorkspaceDir
-    ? options.isolatedWorkspaceDir
-    : options.workingDirectory;
+  const workingDir =
+    options.isolatedWorkspace && options.isolatedWorkspaceDir
+      ? options.isolatedWorkspaceDir
+      : options.workingDirectory;
 
   return executeCommand(command, workingDir);
 }
@@ -252,9 +247,10 @@ async function executeNpmInstall(options: BackendExecutionOptions): Promise<Exec
     return { success: true, command, output: `[dry-run] Would execute: ${command.join(" ")}` };
   }
 
-  const workingDir = options.isolatedWorkspace && options.isolatedWorkspaceDir
-    ? options.isolatedWorkspaceDir
-    : options.workingDirectory;
+  const workingDir =
+    options.isolatedWorkspace && options.isolatedWorkspaceDir
+      ? options.isolatedWorkspaceDir
+      : options.workingDirectory;
 
   return executeCommand(command, workingDir);
 }

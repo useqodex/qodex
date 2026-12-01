@@ -16,7 +16,7 @@ import {
 } from "./dependency-review";
 import { createReviewResult } from "./pr-summary";
 import type { ReviewConfig, ReviewContext, ReviewFinding, ReviewResult } from "./types";
-import { DEFAULT_REVIEW_CONFIG } from "./types";
+import { defaultReviewConfig } from "./types";
 
 export interface ReviewEngineOptions {
   config?: Partial<ReviewConfig>;
@@ -27,7 +27,7 @@ export async function runReview(
   context: ReviewContext,
   options: ReviewEngineOptions = {},
 ): Promise<ReviewResult> {
-  const config = { ...DEFAULT_REVIEW_CONFIG, ...options.config };
+  const config = { ...defaultReviewConfig, ...options.config };
   const allFindings: ReviewFinding[] = [];
 
   const reviewConfig = {
@@ -55,9 +55,22 @@ export async function runReview(
   };
 
   // Extract breaking changes from packageImpacts
-  const breakingChanges =
-    context.codeImpactAnalysis?.packageImpacts.flatMap((pi) => pi.breakingChanges) || [];
-  const testImpacts = context.codeImpactAnalysis?.testImpacts || [];
+  const breakingChanges: Array<{
+    symbol: { name: string; filePath: string };
+    changeType: string;
+    severity: string;
+  }> =
+    context.codeImpactAnalysis?.packageImpacts.flatMap(
+      (pi: {
+        breakingChanges: Array<{
+          symbol: { name: string; filePath: string };
+          changeType: string;
+          severity: string;
+        }>;
+      }) => pi.breakingChanges,
+    ) || [];
+  const testImpacts: Array<{ testFile: string; riskLevel: string; affectedSourceFiles: string[] }> =
+    context.codeImpactAnalysis?.testImpacts || [];
 
   const stages = [
     { name: "dependency", fn: () => reviewDependencies(context, reviewConfig) },
@@ -145,4 +158,4 @@ export type {
   ReviewResult,
   ReviewSeverity,
 } from "./types";
-export { DEFAULT_REVIEW_CONFIG } from "./types";
+export { defaultReviewConfig } from "./types";

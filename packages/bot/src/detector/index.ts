@@ -1,27 +1,31 @@
 // Detector: Read-only dependency scanner
 // Runs on schedule, outputs structured JSON report
 
-import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
-import { discoverDependencies } from "@qodex/registry";
-import {
-  defaultStrategyConfig,
-  filterCandidates,
-  resolveTargetVersion,
-  type UpdateStrategy,
-} from "@qodex/updates";
-import { defaultRiskConfig, RiskEngine } from "@qodex/risk";
-import type { PackageIdentity, ReleaseChannel, ReleaseMetadata, UpdateType } from "@qodex/domain";
-import type { BotConfig, DetectorResult, DetectorUpdate, CooldownEntry } from "./shared/types";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
+import {
+  discoverDependencies,
+  go,
+  java,
+  NpmRegistryClient,
+  pnpm,
+  python,
+  type RegistryClient,
+  rust,
+  yarn,
+} from "@qodex/registry";
+import { resolveTargetVersion, type UpdateStrategy } from "@qodex/updates";
+import type {
+  BotConfig,
+  CooldownEntry,
+  DetectorOptions,
+  DetectorResult,
+  DetectorUpdate,
+} from "../shared/types";
 
-export interface DetectorOptions {
-  config: BotConfig;
-  workingDirectory: string;
-  githubToken: string;
-  diagnostics?: Diagnostics;
-}
+export type { DetectorOptions, DetectorResult, DetectorUpdate } from "../shared/types";
 
 export class Detector {
   private config: BotConfig;
@@ -30,14 +34,17 @@ export class Detector {
   private diagnostics: Diagnostics;
   private cooldownStore: Map<string, CooldownEntry> = new Map();
   private cooldownFile: string;
+  private cooldownStoreLoad: Promise<void>;
+  private registryClients = new Map<string, RegistryClient>();
 
   constructor(options: DetectorOptions) {
     this.config = options.config;
     this.workingDirectory = options.workingDirectory;
     this.githubToken = options.githubToken;
-    this.diagnostics = options.diagnostics ?? createDiagnostics("bot:detector", { minLevel: "info" });
-    this.cooldownFile = join(tmpdir(), "qodex-bot-cooldown.json");
-    this.loadCooldownStore();
+    this.diagnostics =
+      options.diagnostics ?? createDiagnostics("bot:detector", { minLevel: "info" });
+    this.cooldownFile = options.cooldownStorePath ?? join(tmpdir(), "qodex-bot-cooldown.json");
+    this.cooldownStoreLoad = this.loadCooldownStore();
   }
 
   private async loadCooldownStore(): Promise<void> {
@@ -48,9 +55,13 @@ export class Detector {
         const key = `${entry.repository}:${entry.packageName}`;
         this.cooldownStore.set(key, entry);
       }
-      this.diagnostics.info("Loaded cooldown store", { count: entries.length });
-    } catch {
-      this.diagnostics.info("No existing cooldown store, starting fresh");
+      this.diagnostics.info("Loaded cooldown store", { metadata: { count: entries.length } });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+        this.diagnostics.info("No existing cooldown store, starting fresh");
+        return;
+      }
+      throw error;
     }
   }
 
@@ -82,11 +93,14 @@ export class Detector {
   }
 
   async run(): Promise<DetectorResult> {
+    await this.cooldownStoreLoad;
     const timestamp = new Date().toISOString();
     const results: DetectorUpdate[] = [];
     const errors: string[] = [];
 
-    this.diagnostics.info("Starting detector scan", { repository: this.workingDirectory });
+    this.diagnostics.info("Starting detector scan", {
+      metadata: { repository: this.workingDirectory },
+    });
 
     for (const repo of this.config.repositories) {
       try {
@@ -100,28 +114,22 @@ export class Detector {
       }
     }
 
-    // Filter out packages in cooldown
-    const filteredResults = results.filter((update) => {
-      if (this.isInCooldown(update.packageIdentity.name, update.packageIdentity.name)) {
-        this.diagnostics.info("Package in cooldown, skipping", {
-          package: update.packageIdentity.name,
-        });
-        return false;
-      }
-      return true;
-    });
-
     const result: DetectorResult = {
       timestamp,
       repository: this.workingDirectory,
-      updates: filteredResults,
+      updates: results,
       errors,
     };
 
     // Save results to file for executor to pick up
     const outputFile = join(tmpdir(), `qodex-detector-${Date.now()}.json`);
     await writeFile(outputFile, JSON.stringify(result, null, 2), "utf-8");
-    this.diagnostics.info("Detector results saved", { file: outputFile, updates: filteredResults.length });
+    this.diagnostics.info("Detector results saved", {
+      metadata: {
+        file: outputFile,
+        updates: results.length,
+      },
+    });
 
     return result;
   }
@@ -137,28 +145,27 @@ export class Detector {
     }
 
     // Detect execution backend
-    const backend = await this.detectBackend(repoPath);
-
     const updates: DetectorUpdate[] = [];
 
     for (const record of discoveryResult.records) {
       if (!record.resolvedVersion) continue;
 
       try {
-        // Get available versions from registry
-        // This is a simplified version - in production, use registry client
-        const availableVersions = await this.getAvailableVersions(record.identity.name, backend);
+        if (!this.isEcosystemAllowed(record.identity.ecosystem)) continue;
+        const registryClient = this.getRegistryClient(record.identity.ecosystem);
+        const availableVersions = await this.getAvailableVersions(
+          record.identity.name,
+          record.identity.ecosystem,
+        );
 
         if (availableVersions.length === 0) continue;
 
-        // Determine update strategy (default to compatible)
-        const strategy = "compatible" as UpdateStrategy;
-        const strategyConfig = defaultStrategyConfig();
-        strategyConfig.strategy = strategy;
-        strategyConfig.includePrereleases = false;
-        strategyConfig.excludeDeprecated = true;
-
-        const targetVersion = resolveTargetVersion(record.resolvedVersion, availableVersions, strategy);
+        const strategy: UpdateStrategy = "patch";
+        const targetVersion = resolveTargetVersion(
+          record.resolvedVersion,
+          availableVersions,
+          strategy,
+        );
 
         if (!targetVersion || targetVersion === record.resolvedVersion) continue;
 
@@ -166,26 +173,36 @@ export class Detector {
         const updateType = this.determineUpdateType(record.resolvedVersion, targetVersion);
 
         // Check for security advisories (simplified)
-        const severity = await this.checkSecuritySeverity(record.identity.name, record.resolvedVersion, targetVersion);
+        const severity = await this.checkSecuritySeverity(
+          record.identity.name,
+          record.resolvedVersion,
+          targetVersion,
+        );
 
         // Check cooldown
         if (this.isInCooldown(record.identity.name, repoName)) {
           continue;
         }
 
-        updates.push({
+        const updateEntry: DetectorUpdate = {
           packageIdentity: {
             name: record.identity.name,
             version: targetVersion,
-            ecosystem: backend,
+            ecosystem: record.identity.ecosystem,
           },
+          repository: repoName,
           currentVersion: record.resolvedVersion,
           latestVersion: targetVersion,
           updateType,
-          severity,
-          advisoryIds: severity ? [`GHSA-${record.identity.name}-${targetVersion}`] : undefined,
-          registrySource: "npm",
-        });
+          registrySource: registryClient.registryId,
+        };
+
+        if (severity) {
+          updateEntry.severity = severity;
+          updateEntry.advisoryIds = [`GHSA-${record.identity.name}-${targetVersion}`];
+        }
+
+        updates.push(updateEntry);
       } catch (error) {
         this.diagnostics.warn(`Failed to process ${record.identity.name}: ${error}`);
       }
@@ -194,40 +211,100 @@ export class Detector {
     return updates;
   }
 
-  private async detectBackend(workingDirectory: string): Promise<string> {
-    const { detectExecutionBackend } = await import("@qodex/updates/backends");
-    return detectExecutionBackend(workingDirectory);
+  private getRegistryClient(ecosystem: string): RegistryClient {
+    const existing = this.registryClients.get(ecosystem);
+    if (existing) return existing;
+
+    let client: RegistryClient;
+    switch (ecosystem) {
+      case "npm":
+        client = new NpmRegistryClient();
+        break;
+      case "pnpm":
+        client = new pnpm.PnpmRegistryClient();
+        break;
+      case "yarn":
+        client = new yarn.YarnRegistryClient();
+        break;
+      case "pypi":
+      case "python":
+        client = new python.PyPiRegistryClient();
+        break;
+      case "cargo":
+      case "rust":
+        client = new rust.CargoRegistryClient();
+        break;
+      case "go":
+        client = new go.GoRegistryClient();
+        break;
+      case "maven":
+      case "java":
+        client = new java.MavenRegistryClient();
+        break;
+      default:
+        throw new Error(`Unsupported package ecosystem: ${ecosystem}`);
+    }
+
+    this.registryClients.set(ecosystem, client);
+    return client;
   }
 
-  private async getAvailableVersions(packageName: string, backend: string): Promise<string[]> {
-    // Simplified - in production, use registry client
-    // This would query npm registry, GitHub Packages, etc.
-    return [];
+  private async getAvailableVersions(packageName: string, ecosystem: string): Promise<string[]> {
+    const metadata = await this.getRegistryClient(ecosystem).getPackageMetadata(packageName);
+    return metadata ? Object.keys(metadata.versions) : [];
   }
 
-  private determineUpdateType(current: string, target: string): "patch" | "minor" | "major" | "security" {
+  private determineUpdateType(
+    current: string,
+    target: string,
+  ): "patch" | "minor" | "major" | "security" {
     const currentParts = current.split(".").map(Number);
     const targetParts = target.split(".").map(Number);
 
-    if (targetParts[0] > currentParts[0]) return "major";
-    if (targetParts[1] > currentParts[1]) return "minor";
+    const currentMajor = currentParts[0] ?? 0;
+    const currentMinor = currentParts[1] ?? 0;
+    const targetMajor = targetParts[0] ?? 0;
+    const targetMinor = targetParts[1] ?? 0;
+
+    if (targetMajor > currentMajor) return "major";
+    if (targetMinor > currentMinor) return "minor";
     return "patch";
   }
 
   private async checkSecuritySeverity(
-    packageName: string,
-    currentVersion: string,
-    targetVersion: string
+    _packageName: string,
+    _currentVersion: string,
+    _targetVersion: string,
   ): Promise<"critical" | "high" | "moderate" | "low" | undefined> {
     // Simplified - in production, query OSV.dev or GitHub Advisory Database
     return undefined;
   }
 
   async updateCooldowns(appliedUpdates: DetectorUpdate[]): Promise<void> {
+    await this.cooldownStoreLoad;
     for (const update of appliedUpdates) {
-      this.updateCooldown(update.packageIdentity.name, update.packageIdentity.name, update.latestVersion);
+      this.updateCooldown(
+        update.packageIdentity.name,
+        update.repository ?? ".",
+        update.latestVersion,
+      );
     }
     await this.saveCooldownStore();
+  }
+
+  private isEcosystemAllowed(ecosystem: string): boolean {
+    const configEcosystem =
+      ecosystem === "pypi"
+        ? "python"
+        : ecosystem === "cargo"
+          ? "rust"
+          : ecosystem === "maven"
+            ? "java"
+            : ecosystem;
+    return (
+      this.config.allowedEcosystems.includes(ecosystem) ||
+      this.config.allowedEcosystems.includes(configEcosystem)
+    );
   }
 }
 

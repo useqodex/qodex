@@ -1,29 +1,36 @@
 // Executor: Applies updates in isolated sandbox
 // Creates PRs with changes, default dry-run
 
+import { mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Octokit } from "@octokit/rest";
 import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
-import { executeUpdatePlan, type ExecutorOptions, type UpdatePlan, type UpdateEntry } from "@qodex/updates";
+import type {
+  DependencyRecord,
+  FailedUpdate,
+  UpdateEntry,
+  UpdatePlan,
+  UpdateResult,
+  UpdateType,
+} from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
 import {
   defaultStrategyConfig,
-  filterCandidates,
+  type ExecutorOptions,
+  executeUpdatePlan,
   resolveTargetVersion,
   type UpdateStrategy,
 } from "@qodex/updates";
-import type { PackageIdentity, ReleaseChannel, ReleaseMetadata, UpdateType } from "@qodex/domain";
-import type { BotConfig, ExecutorInput, ExecutorResult, DetectorUpdate } from "./shared/types";
-import { Octokit } from "@octokit/rest";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import type {
+  BotConfig,
+  DetectorUpdate,
+  ExecutorInput,
+  ExecutorOptionsExtended,
+  ExecutorResult,
+} from "../shared/types";
 
-export interface ExecutorOptionsExtended extends ExecutorOptions {
-  githubToken: string;
-  repository: string;
-  owner: string;
-  repo: string;
-  baseBranch: string;
-}
+export type { ExecutorInput, ExecutorOptionsExtended, ExecutorResult } from "../shared/types";
 
 export class Executor {
   private config: BotConfig;
@@ -42,7 +49,8 @@ export class Executor {
     this.owner = options.owner;
     this.repo = options.repo;
     this.baseBranch = options.baseBranch;
-    this.diagnostics = options.diagnostics ?? createDiagnostics("bot:executor", { minLevel: "info" });
+    this.diagnostics =
+      options.diagnostics ?? createDiagnostics("bot:executor", { minLevel: "info" });
     this.octokit = new Octokit({ auth: this.githubToken });
   }
 
@@ -50,9 +58,11 @@ export class Executor {
     const dryRun = input.dryRun ?? this.config.dryRunDefault;
 
     this.diagnostics.info("Starting executor", {
-      repository: this.repository,
-      updates: input.updates.length,
-      dryRun,
+      metadata: {
+        repository: this.repository,
+        updates: input.updates.length,
+        dryRun,
+      },
     });
 
     if (input.updates.length === 0) {
@@ -61,7 +71,6 @@ export class Executor {
         branchName: "",
         appliedUpdates: [],
         failedUpdates: [],
-        message: "No updates to apply",
       };
     }
 
@@ -85,57 +94,105 @@ export class Executor {
         frozenLockfile: true,
       };
 
-      const result = await executeUpdatePlan(plan, executorOptions);
+      const result: UpdateResult = await executeUpdatePlan(plan, executorOptions);
+
+      // Convert domain FailedUpdate to ExecutorResult format
+      const convertFailedUpdates = (
+        failed: FailedUpdate[],
+      ): Array<{ update: DetectorUpdate; error: string }> =>
+        failed.map((f) => ({
+          update: {
+            packageIdentity: {
+              name: f.packageIdentity.name,
+              version: f.toVersion,
+              ecosystem: f.packageIdentity.ecosystem,
+            },
+            currentVersion: f.fromVersion,
+            latestVersion: f.toVersion,
+            updateType: "patch" as const,
+            registrySource: "npm",
+          },
+          error: f.error,
+        }));
+
+      // Convert domain UpdateEntry to DetectorUpdate
+      const convertAppliedUpdates = (applied: UpdateEntry[]): DetectorUpdate[] =>
+        applied.map((a) => {
+          const sourceUpdate = input.updates.find(
+            (update) => update.packageIdentity.name === a.packageIdentity.name,
+          );
+          return {
+            packageIdentity: {
+              name: a.packageIdentity.name,
+              version: a.toVersion,
+              ecosystem: a.packageIdentity.ecosystem,
+            },
+            currentVersion: a.fromVersion,
+            latestVersion: a.toVersion,
+            updateType: (a.updateType === "compatible" ? "patch" : a.updateType) as
+              | "patch"
+              | "minor"
+              | "major"
+              | "security",
+            registrySource: "npm",
+            ...(sourceUpdate?.repository ? { repository: sourceUpdate.repository } : {}),
+          };
+        });
 
       if (!result.success && !dryRun) {
-        return {
+        const errorResult: ExecutorResult = {
           success: false,
           branchName: "",
-          appliedUpdates: result.appliedUpdates as any,
-          failedUpdates: result.failedUpdates as any,
-          error: result.error,
+          appliedUpdates: convertAppliedUpdates(result.appliedUpdates),
+          failedUpdates: convertFailedUpdates(result.failedUpdates),
         };
+        if (result.error) {
+          errorResult.error = result.error;
+        }
+        return errorResult;
       }
 
       if (dryRun) {
         this.diagnostics.info("Dry run completed", {
-          wouldApply: result.appliedUpdates.length,
-          wouldFail: result.failedUpdates.length,
+          metadata: {
+            wouldApply: result.appliedUpdates.length,
+            wouldFail: result.failedUpdates.length,
+          },
         });
         return {
           success: true,
           branchName: "dry-run",
-          appliedUpdates: result.appliedUpdates as any,
-          failedUpdates: result.failedUpdates as any,
+          appliedUpdates: convertAppliedUpdates(result.appliedUpdates),
+          failedUpdates: convertFailedUpdates(result.failedUpdates),
         };
       }
 
       // Create branch and commit changes
       const branchName = `qodex/dependency-updates-${Date.now()}`;
-      await this.createBranchAndCommit(workspaceDir, branchName, result.appliedUpdates as any);
+      await this.createBranchAndCommit(workspaceDir, branchName, result.appliedUpdates);
 
       // Push branch
       await this.pushBranch(workspaceDir, branchName);
 
       // Create PR
-      const pr = await this.createPullRequest(branchName, result.appliedUpdates as any);
+      const pr = await this.createPullRequest(branchName, result.appliedUpdates);
 
       return {
         success: true,
         prNumber: pr.number,
         prUrl: pr.html_url,
         branchName,
-        appliedUpdates: result.appliedUpdates as any,
-        failedUpdates: result.failedUpdates as any,
+        appliedUpdates: convertAppliedUpdates(result.appliedUpdates),
+        failedUpdates: convertFailedUpdates(result.failedUpdates),
       };
     } catch (error) {
       const msg = `Executor failed: ${error instanceof Error ? error.message : String(error)}`;
-      this.diagnostics.error(msg);
+      this.diagnostics.error(msg, { metadata: { error: msg } });
       return {
         success: false,
         branchName: "",
         appliedUpdates: [],
-        failedUpdates: input.updates.map((u) => ({ update: u, error: msg })),
+        failedUpdates: input.updates.map((u: DetectorUpdate) => ({ update: u, error: msg })),
         error: msg,
       };
     } finally {
@@ -149,18 +206,28 @@ export class Executor {
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
 
-    const repoUrl = `https://x-access-token:${this.githubToken}@github.com/${this.owner}/${this.repo}.git`;
+    const repoUrl = `https://github.com/${this.owner}/${this.repo}.git`;
 
-    await execFileAsync("git", ["clone", "--depth", "1", "--branch", this.baseBranch, repoUrl, "."], {
-      cwd: workspaceDir,
-    });
+    await execFileAsync(
+      "git",
+      ["clone", "--depth", "1", "--branch", this.baseBranch, repoUrl, "."],
+      {
+        cwd: workspaceDir,
+        env: this.gitEnvironment(),
+      },
+    );
 
     // Configure git
     await execFileAsync("git", ["config", "user.name", "qodex-bot"], { cwd: workspaceDir });
-    await execFileAsync("git", ["config", "user.email", "qodex@users.noreply.github.com"], { cwd: workspaceDir });
+    await execFileAsync("git", ["config", "user.email", "qodex@users.noreply.github.com"], {
+      cwd: workspaceDir,
+    });
   }
 
-  private async createUpdatePlan(updates: DetectorUpdate[], workingDirectory: string): Promise<UpdatePlan> {
+  private async createUpdatePlan(
+    updates: DetectorUpdate[],
+    workingDirectory: string,
+  ): Promise<UpdatePlan> {
     const discoveryResult = discoverDependencies({ startPath: workingDirectory });
     const backend = await this.detectBackend(workingDirectory);
 
@@ -168,8 +235,10 @@ export class Executor {
 
     for (const update of updates) {
       // Find matching record
-      const record = discoveryResult.records.find((r) => r.identity.name === update.packageIdentity.name);
-      if (!record || !record.resolvedVersion) continue;
+      const record = discoveryResult.records.find(
+        (r: DependencyRecord) => r.identity.name === update.packageIdentity.name,
+      );
+      if (!record?.resolvedVersion) continue;
 
       const strategy = this.mapUpdateTypeToStrategy(update.updateType);
       const strategyConfig = defaultStrategyConfig();
@@ -178,39 +247,48 @@ export class Executor {
       strategyConfig.excludeDeprecated = true;
 
       const availableVersions = [update.latestVersion];
-      const targetVersion = resolveTargetVersion(record.resolvedVersion, availableVersions, strategy);
+      const targetVersion = resolveTargetVersion(
+        record.resolvedVersion,
+        availableVersions,
+        strategy,
+      );
 
       if (!targetVersion || targetVersion === record.resolvedVersion) continue;
 
       planUpdates.push({
-        executionBackend: backend as any,
+        executionBackend: backend as UpdateEntry["executionBackend"],
         packageIdentity: record.identity,
         fromVersion: record.resolvedVersion,
         toVersion: targetVersion,
         updateType: this.mapUpdateTypeToType(update.updateType),
-        releaseChannel: "stable" as ReleaseChannel,
-        registrySource: update.registrySource,
-        releaseMetadata: {
-          version: targetVersion,
-          publishedAt: new Date().toISOString(),
-          deprecated: false,
-        },
-        eligibility: "eligible",
-        exclusionReasons: [],
+        evidence: [],
+        riskReferences: [],
+        requiresApproval: false,
       });
     }
 
     return {
       planId: `plan-${Date.now()}`,
-      updates: planUpdates,
+      schemaVersion: "1.0.0",
+      engineVersion: "0.1.0",
+      repositorySnapshot: {
+        path: discoveryResult.repository.path,
+        digest: `sha256-${Date.now()}`,
+        capturedAt: new Date().toISOString(),
+      },
+      policyVersion: undefined,
       generatedAt: new Date().toISOString(),
-      strategy: "compatible",
-      dryRun: false,
+      updates: planUpdates,
+      groups: [],
+      conflicts: [],
+      exclusions: [],
+      warnings: [],
+      validationRequirements: [],
     };
   }
 
   private async detectBackend(workingDirectory: string): Promise<string> {
-    const { detectExecutionBackend } = await import("@qodex/updates/backends");
+    const { detectExecutionBackend } = await import("@qodex/updates");
     return detectExecutionBackend(workingDirectory);
   }
 
@@ -225,7 +303,7 @@ export class Executor {
       case "security":
         return "security";
       default:
-        return "compatible";
+        return "latest";
     }
   }
 
@@ -247,7 +325,7 @@ export class Executor {
   private async createBranchAndCommit(
     workspaceDir: string,
     branchName: string,
-    appliedUpdates: UpdateEntry[]
+    appliedUpdates: UpdateEntry[],
   ): Promise<void> {
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
@@ -278,13 +356,26 @@ export class Executor {
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
 
-    const repoUrl = `https://x-access-token:${this.githubToken}@github.com/${this.owner}/${this.repo}.git`;
-    await execFileAsync("git", ["push", repoUrl, branchName], { cwd: workspaceDir });
+    const repoUrl = `https://github.com/${this.owner}/${this.repo}.git`;
+    await execFileAsync("git", ["push", repoUrl, branchName], {
+      cwd: workspaceDir,
+      env: this.gitEnvironment(),
+    });
+  }
+
+  private gitEnvironment(): NodeJS.ProcessEnv {
+    const credentials = Buffer.from(`x-access-token:${this.githubToken}`).toString("base64");
+    return {
+      ...process.env,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+      GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${credentials}`,
+    };
   }
 
   private async createPullRequest(
     branchName: string,
-    appliedUpdates: UpdateEntry[]
+    appliedUpdates: UpdateEntry[],
   ): Promise<{ number: number; html_url: string }> {
     const title = "chore(deps): update dependencies via Qodex Bot";
     const body = this.generatePRBody(appliedUpdates);
@@ -319,7 +410,9 @@ export class Executor {
     ];
 
     for (const update of appliedUpdates) {
-      lines.push(`- **${update.packageIdentity.name}**: \`${update.fromVersion}\` → \`${update.toVersion}\` (${update.updateType})`);
+      lines.push(
+        `- **${update.packageIdentity.name}**: \`${update.fromVersion}\` → \`${update.toVersion}\` (${update.updateType})`,
+      );
     }
 
     lines.push(
@@ -339,7 +432,41 @@ export class Executor {
   }
 }
 
-export async function runExecutor(options: ExecutorOptionsExtended & { config: BotConfig; input: ExecutorInput }): Promise<ExecutorResult> {
-  const executor = new Executor(options);
+export async function runExecutor(
+  options: ExecutorOptionsExtended & {
+    config: BotConfig;
+    input: ExecutorInput;
+    diagnostics?: Diagnostics;
+  },
+): Promise<ExecutorResult> {
+  const executorOptions: ExecutorOptionsExtended = {
+    githubToken: options.githubToken,
+    repository: options.repository,
+    owner: options.owner,
+    repo: options.repo,
+    baseBranch: options.baseBranch,
+    workingDirectory: options.workingDirectory ?? process.cwd(),
+  };
+  if (options.dryRun !== undefined) executorOptions.dryRun = options.dryRun;
+  if (options.frozenLockfile !== undefined) executorOptions.frozenLockfile = options.frozenLockfile;
+  if (options.stopOnError !== undefined) executorOptions.stopOnError = options.stopOnError;
+  if (options.timeoutMs !== undefined) executorOptions.timeoutMs = options.timeoutMs;
+  if (options.cancellationToken !== undefined)
+    executorOptions.cancellationToken = options.cancellationToken;
+  if (options.isolatedWorkspace !== undefined)
+    executorOptions.isolatedWorkspace = options.isolatedWorkspace;
+  if (options.planId !== undefined) executorOptions.planId = options.planId;
+
+  const constructorOptions: ExecutorOptionsExtended & {
+    config: BotConfig;
+    diagnostics?: Diagnostics;
+  } = {
+    ...executorOptions,
+    config: options.config,
+  };
+  if (options.diagnostics) {
+    constructorOptions.diagnostics = options.diagnostics;
+  }
+  const executor = new Executor(constructorOptions);
   return executor.run(options.input);
 }

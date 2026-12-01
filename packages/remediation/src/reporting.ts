@@ -329,7 +329,10 @@ export function aggregateVerificationResults(results: VerificationResult[]): Ver
     throw new Error("No verification results to aggregate");
   }
 
-  const first = results[0]!;
+  const first = results.at(0);
+  if (!first) {
+    throw new Error("No verification results to aggregate");
+  }
   const allChecks = results.flatMap((r) => r.checks);
   const overallPassed = allChecks.every(
     (c) =>

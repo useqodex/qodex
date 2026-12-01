@@ -1,10 +1,10 @@
 // Audit Log: Tamper-evident logging for bot operations
 
-import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 import { createHash } from "node:crypto";
-import { readFile, writeFile, appendFile, mkdir } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -43,7 +43,10 @@ export class AuditLogger {
       retentionDays: config.retentionDays ?? 90,
     };
     this.diagnostics = diagnostics ?? createDiagnostics("bot:audit", { minLevel: "info" });
-    this.currentFile = join(this.config.logDir, `audit-${new Date().toISOString().split("T")[0]}.jsonl`);
+    this.currentFile = join(
+      this.config.logDir,
+      `audit-${new Date().toISOString().split("T")[0]}.jsonl`,
+    );
     this.ensureLogDir();
     this.loadPreviousHash();
   }
@@ -62,14 +65,22 @@ export class AuditLogger {
         .sort()
         .reverse();
 
-      if (logFiles.length > 0) {
-        const latestFile = join(this.config.logDir, logFiles[0]);
+      const latestLog = logFiles.at(0);
+      if (latestLog) {
+        const latestFile = join(this.config.logDir, latestLog);
         const content = await readFile(latestFile, "utf-8");
         const lines = content.trim().split("\n");
-        if (lines.length > 0) {
-          const lastEntry = JSON.parse(lines[lines.length - 1]);
-          this.previousHash = lastEntry.hash;
-          this.currentFile = latestFile;
+        const lastLine = lines.at(-1);
+        if (lastLine) {
+          const lastEntry: unknown = JSON.parse(lastLine);
+          if (
+            typeof lastEntry === "object" &&
+            lastEntry !== null &&
+            typeof Reflect.get(lastEntry, "hash") === "string"
+          ) {
+            this.previousHash = Reflect.get(lastEntry, "hash");
+            this.currentFile = latestFile;
+          }
         }
       }
     } catch {
@@ -77,7 +88,9 @@ export class AuditLogger {
     }
   }
 
-  async log(entry: Omit<AuditLogEntry, "id" | "timestamp" | "hash" | "previousHash">): Promise<string> {
+  async log(
+    entry: Omit<AuditLogEntry, "id" | "timestamp" | "hash" | "previousHash">,
+  ): Promise<string> {
     const timestamp = new Date().toISOString();
     const id = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -100,7 +113,7 @@ export class AuditLogger {
     };
 
     // Write to file
-    await appendFile(this.currentFile, JSON.stringify(fullEntry) + "\n", "utf-8");
+    await appendFile(this.currentFile, `${JSON.stringify(fullEntry)}\n`, "utf-8");
 
     this.previousHash = hash;
     this.entryCount++;
@@ -108,7 +121,13 @@ export class AuditLogger {
     // Rotate if needed
     await this.rotateIfNeeded();
 
-    this.diagnostics.debug("Audit log entry written", { id, component: entry.component, action: entry.action });
+    this.diagnostics.debug("Audit log entry written", {
+      metadata: {
+        id,
+        component: entry.component,
+        action: entry.action,
+      },
+    });
 
     return id;
   }
@@ -119,7 +138,10 @@ export class AuditLogger {
       const stats = await stat(this.currentFile);
       if (stats.size >= this.config.maxFileSize) {
         // Rotate to new file
-        this.currentFile = join(this.config.logDir, `audit-${new Date().toISOString().split("T")[0]}-${this.entryCount}.jsonl`);
+        this.currentFile = join(
+          this.config.logDir,
+          `audit-${new Date().toISOString().split("T")[0]}-${this.entryCount}.jsonl`,
+        );
         this.entryCount = 0;
 
         // Clean old files
@@ -165,9 +187,7 @@ export class AuditLogger {
     try {
       const { readdir } = await import("node:fs/promises");
       const files = await readdir(this.config.logDir);
-      const logFiles = files
-        .filter((f) => f.startsWith("audit-") && f.endsWith(".jsonl"))
-        .sort();
+      const logFiles = files.filter((f) => f.startsWith("audit-") && f.endsWith(".jsonl")).sort();
 
       for (const file of logFiles) {
         const content = await readFile(join(this.config.logDir, file), "utf-8");
@@ -179,7 +199,9 @@ export class AuditLogger {
 
           // Verify previous hash chain
           if (entry.previousHash !== expectedPreviousHash) {
-            errors.push(`Hash chain broken at ${entry.id}: expected previousHash ${expectedPreviousHash}, got ${entry.previousHash}`);
+            errors.push(
+              `Hash chain broken at ${entry.id}: expected previousHash ${expectedPreviousHash}, got ${entry.previousHash}`,
+            );
           }
 
           // Verify entry hash
@@ -190,7 +212,9 @@ export class AuditLogger {
           });
           const computedHash = createHash("sha256").update(contentForHash).digest("hex");
           if (computedHash !== entry.hash) {
-            errors.push(`Entry hash mismatch at ${entry.id}: computed ${computedHash}, stored ${entry.hash}`);
+            errors.push(
+              `Entry hash mismatch at ${entry.id}: computed ${computedHash}, stored ${entry.hash}`,
+            );
           }
 
           expectedPreviousHash = entry.hash;
@@ -203,15 +227,17 @@ export class AuditLogger {
     return { valid: errors.length === 0, errors };
   }
 
-  async query(filters: {
-    component?: string;
-    action?: string;
-    repository?: string;
-    prNumber?: number;
-    since?: string;
-    until?: string;
-    limit?: number;
-  } = {}): Promise<AuditLogEntry[]> {
+  async query(
+    filters: {
+      component?: string;
+      action?: string;
+      repository?: string;
+      prNumber?: number;
+      since?: string;
+      until?: string;
+      limit?: number;
+    } = {},
+  ): Promise<AuditLogEntry[]> {
     const results: AuditLogEntry[] = [];
 
     try {
@@ -246,7 +272,11 @@ export class AuditLogger {
         }
       }
     } catch (error) {
-      this.diagnostics.error("Audit log query failed", { error: error instanceof Error ? error.message : String(error) });
+      this.diagnostics.error("Audit log query failed", {
+        metadata: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
     }
 
     return results;

@@ -1,6 +1,6 @@
 // Python execution backend (pip, poetry, pdm)
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export type PythonPackageManager = "pip" | "poetry" | "pdm";
 

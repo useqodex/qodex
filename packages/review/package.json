@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "description": "Code Review Engine for dependency and source changes",
   "main": "dist/index.js",
-  "module": "dist/index.mjs",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
+      "import": "./dist/index.js",
       "require": "./dist/index.js"
     }
   },
@@ -20,16 +20,16 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@qodex/domain": "0.1.0",
     "@qodex/ci": "0.1.0",
+    "@qodex/domain": "0.1.0",
     "@qodex/intelligence": "0.1.0",
+    "@qodex/reporting": "0.1.0",
     "@qodex/risk": "0.1.0",
-    "@qodex/updates": "0.1.0",
-    "@qodex/reporting": "0.1.0"
+    "@qodex/updates": "0.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=20.0.0"

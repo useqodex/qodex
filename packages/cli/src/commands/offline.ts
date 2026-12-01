@@ -35,11 +35,11 @@ function parseOfflineArgs(args: string[]): OfflineOptions {
   return options;
 }
 
-const DEFAULT_CACHE_DIR = ".qodex/cache";
+const defaultCacheDir = ".qodex/cache";
 
 function getCacheDir(customDir?: string): string {
   const path = require("node:path");
-  return path.resolve(process.cwd(), customDir ?? DEFAULT_CACHE_DIR);
+  return path.resolve(process.cwd(), customDir ?? defaultCacheDir);
 }
 
 async function getCacheStatus(cacheDir?: string): Promise<{

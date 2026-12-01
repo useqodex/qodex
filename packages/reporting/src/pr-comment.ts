@@ -3,11 +3,11 @@
 
 import type { Finding, PRCommentRendererOptions, Report, Severity, Status } from "./types.js";
 import {
-  CATEGORY_LABELS,
-  SEVERITY_ICONS,
-  SEVERITY_LABELS,
-  STATUS_ICONS,
-  STATUS_LABELS,
+  categoryLabels,
+  severityIcons,
+  severityLabels,
+  statusIcons,
+  statusLabels,
 } from "./types.js";
 
 export class PRCommentRenderer {
@@ -45,8 +45,8 @@ export class PRCommentRenderer {
   }
 
   private renderHeader(report: Report): void {
-    const icon = STATUS_ICONS[report.status] || "";
-    const label = STATUS_LABELS[report.status] || report.status;
+    const icon = statusIcons[report.status] || "";
+    const label = statusLabels[report.status] || report.status;
     const badge = this.getStatusBadge(report.status);
 
     this.addLine(`# ${badge} ${icon} Qodex ${this.getReportType(report.title)} — ${label}`);
@@ -98,7 +98,7 @@ export class PRCommentRenderer {
       const severitySummary = Object.entries(bySeverity)
         .map(
           ([severity, findings]) =>
-            `${SEVERITY_ICONS[severity as Severity] || ""} **${SEVERITY_LABELS[severity as Severity] || severity}**: ${findings.length}`,
+            `${severityIcons[severity as Severity] || ""} **${severityLabels[severity as Severity] || severity}**: ${findings.length}`,
         )
         .join("  |  ");
       this.addLine(severitySummary);
@@ -152,7 +152,7 @@ export class PRCommentRenderer {
       if (!findings || findings.length === 0) continue;
       if (displayed >= maxFindings) break;
 
-      this.addLine(`### ${SEVERITY_ICONS[severity]} ${SEVERITY_LABELS[severity]}`);
+      this.addLine(`### ${severityIcons[severity]} ${severityLabels[severity]}`);
       this.addLine("");
 
       for (const finding of findings.slice(0, maxFindings - displayed)) {
@@ -198,7 +198,7 @@ export class PRCommentRenderer {
       details.push(`**File**: \`${loc}\``);
     }
     if (finding.category)
-      details.push(`**Category**: ${CATEGORY_LABELS[finding.category] || finding.category}`);
+      details.push(`**Category**: ${categoryLabels[finding.category] || finding.category}`);
     if (finding.ruleId) details.push(`**Rule**: \`${finding.ruleId}\``);
 
     if (details.length > 0) {
@@ -272,7 +272,7 @@ export class PRCommentRenderer {
     for (let i = 0; i < actionableFindings.length; i++) {
       const f = actionableFindings[i];
       if (!f) continue;
-      const severityIcon = SEVERITY_ICONS[f.severity] || "";
+      const severityIcon = severityIcons[f.severity] || "";
       this.addLine(
         `${i + 1}. ${severityIcon} **${f.title}**${f.package ? ` (\`${f.package}\`)` : ""}`,
       );

@@ -5,9 +5,9 @@ import type {
   Language,
   PackageReference,
   TestRelationship,
-} from "./types";
+} from "./contracts";
 
-const TEST_PATTERNS = [
+const testPatterns = [
   /\.test\.(ts|tsx|js|jsx)$/,
   /\.spec\.(ts|tsx|js|jsx)$/,
   /^test\//,
@@ -17,7 +17,7 @@ const TEST_PATTERNS = [
   /_spec\.(ts|tsx|js|jsx)$/,
 ];
 
-const CONFIG_PATTERNS = [
+const configPatterns = [
   /^package\.json$/,
   /^tsconfig\.json$/,
   /\.config\.(ts|js)$/,
@@ -35,7 +35,7 @@ const CONFIG_PATTERNS = [
   /^playwright\.config/,
 ];
 
-const SOURCE_EXTENSIONS = new Set([
+const sourceExtensions = new Set([
   "ts",
   "tsx",
   "js",
@@ -55,16 +55,16 @@ const SOURCE_EXTENSIONS = new Set([
 export function classifyFile(filePath: string, _language: Language): FileType {
   const normalized = filePath.replace(/\\/g, "/");
 
-  for (const pattern of TEST_PATTERNS) {
+  for (const pattern of testPatterns) {
     if (pattern.test(normalized)) return "test";
   }
 
-  for (const pattern of CONFIG_PATTERNS) {
+  for (const pattern of configPatterns) {
     if (pattern.test(normalized)) return "config";
   }
 
   const ext = filePath.split(".").pop()?.toLowerCase();
-  if (ext && SOURCE_EXTENSIONS.has(ext)) return "source";
+  if (ext && sourceExtensions.has(ext)) return "source";
 
   if (/\.(md|txt|rst|adoc)$/i.test(filePath)) return "documentation";
   if (/\.(png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot)$/i.test(filePath)) return "asset";
@@ -74,7 +74,7 @@ export function classifyFile(filePath: string, _language: Language): FileType {
 
 export function isTestFile(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
-  for (const pattern of TEST_PATTERNS) {
+  for (const pattern of testPatterns) {
     if (pattern.test(normalized)) return true;
   }
   return false;

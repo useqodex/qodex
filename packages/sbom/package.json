@@ -30,16 +30,16 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "clean": "rm -rf dist coverage"
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true});require('node:fs').rmSync('coverage',{recursive:true,force:true})\""
   },
   "devDependencies": {
     "@qodex/common": "file:../common",
     "@qodex/domain": "file:../domain",
     "@qodex/plugin-sdk": "file:../plugin-sdk",
-    "typescript": "^5.8.0",
-    "vitest": "^3.2.0"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "zod": "^3.22.0"
+    "zod": "^4.6.7"
   }
 }

@@ -1,0 +1,19 @@
+# Qodex Cooldown Configuration
+
+# Default cooldown period in days
+defaultCooldownDays: 7
+
+# Per-ecosystem cooldown overrides
+ecosystemCooldowns:
+  npm: 7
+  pnpm: 7
+  yarn: 7
+
+# Quarantine settings
+quarantine:
+  enabled: true
+  label: "qodex:quarantine"
+  checkIntervalDays: 1
+
+# Notification settings
+notifyOnQuarantine: true

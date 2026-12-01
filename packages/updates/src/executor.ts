@@ -1,5 +1,7 @@
 // Update executor: executes UpdatePlan using ecosystem-specific backends
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type createCancellationToken,
   type TimeoutOptions,
@@ -11,19 +13,17 @@ import {
   type DiagnosticsOptions,
   OperationTracker,
 } from "@qodex/common/diagnostics";
-import { safeReadFile, safeWriteFile, safeCopyFile } from "@qodex/common/fs";
+import { safeCopyFile } from "@qodex/common/fs";
 import type { FailedUpdate, UpdateEntry, UpdatePlan, UpdateResult } from "@qodex/domain";
 import {
+  applyWorkspaceChanges,
   type BackendExecutionOptions,
+  createIsolatedWorkspace,
   executeBatchUpdate,
   executeInstall,
-  createIsolatedWorkspace,
-  applyWorkspaceChanges,
   validatePackageName,
   validateVersion,
 } from "./backends";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 export interface ExecutorOptions {
   workingDirectory: string;
@@ -59,17 +59,17 @@ function createDefaultDiagnostics(options?: DiagnosticsOptions): Diagnostics {
   return createDiagnostics("updates:executor", options);
 }
 
-const BACKUP_DIR = join(tmpdir(), "qodex-executor-backups");
+const backupDir = join(tmpdir(), "qodex-executor-backups");
 
 async function ensureBackupDir(): Promise<void> {
   const fs = await import("node:fs/promises");
-  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  await fs.mkdir(backupDir, { recursive: true });
 }
 
 async function backupFile(filePath: string, workingDirectory: string): Promise<string> {
   await ensureBackupDir();
-  const relativePath = filePath.replace(workingDirectory + "/", "");
-  const backupPath = join(BACKUP_DIR, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
+  const relativePath = filePath.replace(`${workingDirectory}/`, "");
+  const backupPath = join(backupDir, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
   await safeCopyFile(filePath, backupPath, { allowAbsolute: true });
   return backupPath;
 }
@@ -185,7 +185,10 @@ export async function executeUpdatePlan(
     recoveryState = await createRecoveryState(plan, options.workingDirectory);
     diagnostics.info("Created recovery state", {
       operation: "executeUpdatePlan",
-      metadata: { backupCount: recoveryState.backupPaths.length, canRollback: recoveryState.canRollback },
+      metadata: {
+        backupCount: recoveryState.backupPaths.length,
+        canRollback: recoveryState.canRollback,
+      },
     });
   }
 
@@ -227,7 +230,11 @@ export async function executeUpdatePlan(
 
   diagnostics.info("Starting update execution", {
     operation: "executeUpdatePlan",
-    metadata: { dryRun, totalUpdates: plan.updates.length, isolatedWorkspace: useIsolatedWorkspace },
+    metadata: {
+      dryRun,
+      totalUpdates: plan.updates.length,
+      isolatedWorkspace: useIsolatedWorkspace,
+    },
   });
 
   // Create isolated workspace if not dry run
@@ -433,7 +440,13 @@ export async function executeSingleUpdate(
   entry: UpdateEntry,
   options: ExecutorOptions,
 ): Promise<{ success: boolean; command: string[]; output: string; error?: string }> {
-  const { executeUpdate, validatePackageName, validateVersion, createIsolatedWorkspace, applyWorkspaceChanges } = await import("./backends");
+  const {
+    executeUpdate,
+    validatePackageName,
+    validateVersion,
+    createIsolatedWorkspace,
+    applyWorkspaceChanges,
+  } = await import("./backends");
 
   // Validate package name and version
   if (!validatePackageName(entry.packageIdentity.name)) {

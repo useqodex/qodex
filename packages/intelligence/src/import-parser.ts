@@ -5,9 +5,9 @@ import type {
   ImportStatement,
   Language,
   PackageReference,
-} from "./types";
+} from "./contracts";
 
-const LANGUAGE_EXTENSIONS: Record<Language, string[]> = {
+const languageExtensions: Record<Language, string[]> = {
   typescript: ["ts", "tsx"],
   javascript: ["js", "jsx", "mjs", "cjs"],
   python: ["py"],
@@ -19,7 +19,7 @@ const LANGUAGE_EXTENSIONS: Record<Language, string[]> = {
 
 export function detectLanguage(filePath: string): Language {
   const ext = filePath.split(".").pop()?.toLowerCase() || "";
-  for (const [lang, extensions] of Object.entries(LANGUAGE_EXTENSIONS)) {
+  for (const [lang, extensions] of Object.entries(languageExtensions)) {
     if (extensions.includes(ext)) return lang as Language;
   }
   return "unknown";

@@ -41,7 +41,7 @@ export interface ConflictSource {
 /**
  * Precedence levels (higher = more specific)
  */
-const PRECEDENCE = {
+const precedence = {
   organization: 10,
   workspace: 20,
   repository: 30,
@@ -74,7 +74,7 @@ export function resolveEffectivePolicy(
         policy,
         scope: "organization",
         sourceId: orgPolicy.id,
-        precedence: PRECEDENCE.organization,
+        precedence: precedence.organization,
       });
     }
   }
@@ -86,7 +86,7 @@ export function resolveEffectivePolicy(
         policy,
         scope: "workspace",
         sourceId: wp.id,
-        precedence: PRECEDENCE.workspace,
+        precedence: precedence.workspace,
       });
     }
   }
@@ -97,7 +97,7 @@ export function resolveEffectivePolicy(
       policy,
       scope: "repository",
       sourceId: repoPolicy.repository,
-      precedence: PRECEDENCE.repository,
+      precedence: precedence.repository,
     });
   }
 
@@ -114,7 +114,7 @@ export function resolveEffectivePolicy(
       },
       scope: "repository",
       sourceId: `${repoPolicy.repository}:local`,
-      precedence: PRECEDENCE.local,
+      precedence: precedence.local,
     });
   }
 
@@ -127,10 +127,9 @@ export function resolveEffectivePolicy(
 
   for (const { policy, scope, sourceId, precedence } of policyChain) {
     for (const rule of policy.rules) {
-      if (!ruleSources.has(rule.id)) {
-        ruleSources.set(rule.id, []);
-      }
-      ruleSources.get(rule.id)?.push({
+      const sources = ruleSources.get(rule.id) ?? [];
+      ruleSources.set(rule.id, sources);
+      sources.push({
         scope,
         sourceId,
         rule,
@@ -138,7 +137,6 @@ export function resolveEffectivePolicy(
       });
 
       // Check for conflicts (same rule from different scopes with different config)
-      const sources = ruleSources.get(rule.id)!;
       if (sources.length > 1) {
         const configs = sources.map((s) => JSON.stringify(s.rule.configuration));
         if (new Set(configs).size > 1) {
@@ -258,7 +256,7 @@ export function explainPrecedence(effectivePolicy: EffectivePolicy): Array<{
       ruleId: rule.id,
       ruleName: rule.name,
       source,
-      precedence: PRECEDENCE[source.split(":")[0] as keyof typeof PRECEDENCE] || 0,
+      precedence: precedence[source.split(":")[0] as keyof typeof precedence] || 0,
       overridden: effectivePolicy.overriddenRules.includes(rule.id),
     });
   }

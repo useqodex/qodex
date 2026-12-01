@@ -1,3 +1,4 @@
+export * from "./contracts";
 export * from "./dependency-correlation";
 export * from "./fingerprints";
 export * from "./flaky-detector";
@@ -6,4 +7,3 @@ export * from "./jest";
 export * from "./junit";
 export * from "./log-parser";
 export * from "./test-diff";
-export * from "./types";

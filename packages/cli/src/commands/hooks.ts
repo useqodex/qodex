@@ -35,7 +35,7 @@ function parseHookArgs(args: string[]): HookOptions {
   return options;
 }
 
-const HOOK_SCRIPTS = {
+const hookScripts = {
   "pre-commit": `#!/bin/sh
 # qodex pre-commit hook
 # Run qodex scan on staged files
@@ -91,7 +91,7 @@ async function installHook(
   const _path = await import("node:path");
 
   const hookPath = getHookPath(hookName);
-  const script = HOOK_SCRIPTS[hookName as keyof typeof HOOK_SCRIPTS];
+  const script = hookScripts[hookName as keyof typeof hookScripts];
 
   if (!script) {
     return { success: false, message: `Unknown hook: ${hookName}` };

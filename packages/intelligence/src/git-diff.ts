@@ -1,12 +1,11 @@
-import type { DiffHunk, DiffLine, GitDiffEntry, Language } from "./types";
+import type { DiffHunk, DiffLine, GitDiffEntry, Language } from "./contracts";
 
-const GIT_DIFF_HEADER = /^diff --git a\/(.+) b\/(.+)$/;
-const FILE_MODE = /^(new|deleted) file mode \d+$/;
-const _RENAME_HEADER = /^similarity index \d+%$/;
-const RENAME_FROM = /^rename from (.+)$/;
-const RENAME_TO = /^rename to (.+)$/;
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-const BINARY_FILE = /^Binary files .+ and .+ differ$/;
+const gitDiffHeader = /^diff --git a\/(.+) b\/(.+)$/;
+const fileMode = /^(new|deleted) file mode \d+$/;
+const renameFrom = /^rename from (.+)$/;
+const renameTo = /^rename to (.+)$/;
+const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+const binaryFile = /^Binary files .+ and .+ differ$/;
 
 export function parseGitDiff(diffContent: string): GitDiffEntry[] {
   const entries: GitDiffEntry[] = [];
@@ -25,7 +24,7 @@ export function parseGitDiff(diffContent: string): GitDiffEntry[] {
       continue;
     }
 
-    const headerMatch = GIT_DIFF_HEADER.exec(line);
+    const headerMatch = gitDiffHeader.exec(line);
     if (!headerMatch?.[1] || !headerMatch[2]) {
       i++;
       continue;
@@ -47,20 +46,20 @@ export function parseGitDiff(diffContent: string): GitDiffEntry[] {
         continue;
       }
 
-      if (FILE_MODE.test(currentLine)) {
+      if (fileMode.test(currentLine)) {
         if (currentLine.startsWith("new file mode")) {
           changeType = "added";
         } else if (currentLine.startsWith("deleted file mode")) {
           changeType = "deleted";
         }
-      } else if (RENAME_FROM.test(currentLine)) {
+      } else if (renameFrom.test(currentLine)) {
         changeType = "renamed";
-        const match = RENAME_FROM.exec(currentLine);
+        const match = renameFrom.exec(currentLine);
         if (match?.[1]) oldFilePath = match[1];
-      } else if (RENAME_TO.test(currentLine)) {
-        const match = RENAME_TO.exec(currentLine);
+      } else if (renameTo.test(currentLine)) {
+        const match = renameTo.exec(currentLine);
         if (match?.[1]) _newFilePath = match[1];
-      } else if (BINARY_FILE.test(currentLine)) {
+      } else if (binaryFile.test(currentLine)) {
         isBinary = true;
         break;
       } else if (currentLine.startsWith("@@")) {
@@ -86,7 +85,7 @@ export function parseGitDiff(diffContent: string): GitDiffEntry[] {
     while (i < lines.length) {
       const currentLine = lines[i];
       if (!currentLine || currentLine.startsWith("diff --git")) break;
-      const hunkMatch = HUNK_HEADER.exec(currentLine);
+      const hunkMatch = hunkHeader.exec(currentLine);
       if (!hunkMatch) {
         i++;
         continue;

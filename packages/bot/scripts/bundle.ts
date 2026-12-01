@@ -1,20 +1,16 @@
 // Bundle script for Qodex Bot
 // Uses esbuild to bundle the bot into a single file
 
-import { build } from "esbuild";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { copyFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(__dirname, "..");
 
 async function main() {
-  // Build TypeScript first
-  const { execFileSync } = await import("node:child_process");
-  execFileSync("tsc", ["--noEmit"], { cwd: pkgDir, stdio: "inherit" });
-
-  // Bundle with esbuild
+  // Bundle with esbuild (tsc already run by turbo)
   await build({
     entryPoints: [join(pkgDir, "src/index.ts")],
     bundle: true,

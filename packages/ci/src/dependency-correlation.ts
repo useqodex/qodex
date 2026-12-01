@@ -6,7 +6,7 @@ import type {
   PackageIdentity,
   TestRun,
   UpdateType,
-} from "./types";
+} from "./contracts";
 
 interface DependencyChange {
   dependency: PackageIdentity;

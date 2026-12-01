@@ -22,7 +22,7 @@ export type Status =
 
 export type Severity = "critical" | "high" | "moderate" | "low" | "info";
 
-export const SEVERITY_ORDER: readonly Severity[] = [
+export const severityOrder: readonly Severity[] = [
   "critical",
   "high",
   "moderate",
@@ -31,14 +31,14 @@ export const SEVERITY_ORDER: readonly Severity[] = [
 ] as const;
 
 export function compareSeverity(a: Severity, b: Severity): number {
-  return SEVERITY_ORDER.indexOf(a) - SEVERITY_ORDER.indexOf(b);
+  return severityOrder.indexOf(a) - severityOrder.indexOf(b);
 }
 
 export function severityMeetsThreshold(severity: Severity, threshold: Severity): boolean {
   return compareSeverity(severity, threshold) <= 0;
 }
 
-export const SEVERITY_LABELS: Record<Severity, string> = {
+export const severityLabels: Record<Severity, string> = {
   critical: "Critical",
   high: "High",
   moderate: "Moderate",
@@ -46,7 +46,7 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
   info: "Informational",
 } as const;
 
-export const SEVERITY_ICONS: Record<Severity, string> = {
+export const severityIcons: Record<Severity, string> = {
   critical: "🔴",
   high: "🟠",
   moderate: "🟡",
@@ -54,7 +54,7 @@ export const SEVERITY_ICONS: Record<Severity, string> = {
   info: "⚪",
 } as const;
 
-export const SEVERITY_BADGES: Record<Severity, string> = {
+export const severityBadges: Record<Severity, string> = {
   critical: "`🔴 Critical`",
   high: "`🟠 High`",
   moderate: "`🟡 Moderate`",
@@ -62,7 +62,7 @@ export const SEVERITY_BADGES: Record<Severity, string> = {
   info: "`⚪ Info`",
 } as const;
 
-export const STATUS_LABELS: Record<Status, string> = {
+export const statusLabels: Record<Status, string> = {
   passed: "Passed",
   "passed-with-warnings": "Passed with Warnings",
   failed: "Failed",
@@ -72,7 +72,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   "not-applicable": "Not Applicable",
 } as const;
 
-export const STATUS_ICONS: Record<Status, string> = {
+export const statusIcons: Record<Status, string> = {
   passed: "✅",
   "passed-with-warnings": "⚠️",
   failed: "❌",
@@ -101,7 +101,7 @@ export type FindingCategory =
   | "performance"
   | "style";
 
-export const CATEGORY_LABELS: Record<FindingCategory, string> = {
+export const categoryLabels: Record<FindingCategory, string> = {
   vulnerability: "Vulnerability",
   dependency: "Dependency",
   manifest: "Manifest",
@@ -116,7 +116,7 @@ export const CATEGORY_LABELS: Record<FindingCategory, string> = {
   style: "Style",
 } as const;
 
-export const CATEGORY_ICONS: Record<FindingCategory, string> = {
+export const categoryIcons: Record<FindingCategory, string> = {
   vulnerability: "🔓",
   dependency: "📦",
   manifest: "📋",
@@ -137,7 +137,7 @@ export const CATEGORY_ICONS: Record<FindingCategory, string> = {
 
 export type UpdateType = "major" | "minor" | "patch" | "security" | "pin" | "digest" | "compatible";
 
-export const UPDATE_TYPE_LABELS: Record<UpdateType, string> = {
+export const updateTypeLabels: Record<UpdateType, string> = {
   major: "Major",
   minor: "Minor",
   patch: "Patch",
@@ -147,7 +147,7 @@ export const UPDATE_TYPE_LABELS: Record<UpdateType, string> = {
   compatible: "Compatible",
 } as const;
 
-export const UPDATE_TYPE_ICONS: Record<UpdateType, string> = {
+export const updateTypeIcons: Record<UpdateType, string> = {
   major: "🔴",
   minor: "🟡",
   patch: "🟢",
@@ -157,7 +157,7 @@ export const UPDATE_TYPE_ICONS: Record<UpdateType, string> = {
   compatible: "✅",
 } as const;
 
-export const UPDATE_TYPE_BADGES: Record<UpdateType, string> = {
+export const updateTypeBadges: Record<UpdateType, string> = {
   major: "`🔴 Major`",
   minor: "`🟡 Minor`",
   patch: "`🟢 Patch`",
@@ -180,7 +180,7 @@ export type DependencyType =
   | "workspace"
   | "unknown";
 
-export const DEPENDENCY_TYPE_LABELS: Record<DependencyType, string> = {
+export const dependencyTypeLabels: Record<DependencyType, string> = {
   production: "Production",
   development: "Development",
   optional: "Optional",
@@ -190,7 +190,7 @@ export const DEPENDENCY_TYPE_LABELS: Record<DependencyType, string> = {
   unknown: "Unknown",
 } as const;
 
-export const DEPENDENCY_TYPE_BADGES: Record<DependencyType, string> = {
+export const dependencyTypeBadges: Record<DependencyType, string> = {
   production: "`prod`",
   development: "`dev`",
   optional: "`optional`",
@@ -778,7 +778,7 @@ export interface GitHubRenderContext {
   workflowRun?: string | undefined;
 }
 
-export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
+export const defaultRenderOptions: RenderOptions = {
   format: "markdown",
   includeExecutionMetadata: true,
   maxFindings: 20,

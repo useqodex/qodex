@@ -3,10 +3,10 @@ import { validatePath } from "@qodex/common/fs";
 import type { DependencyRecord } from "@qodex/domain";
 import { discoverDependencies } from "@qodex/registry";
 import { buildDiffReport, type DiffReportData, renderCLI } from "@qodex/reporting";
-import type { QodexConfig } from "../config";
-import { ExitCode } from "../exit-codes";
-import type { OutputFormat } from "../output";
-import { formatJson } from "../output";
+import type { QodexConfig } from "../config.js";
+import { ExitCode } from "../exit-codes.js";
+import type { OutputFormat } from "../output.js";
+import { formatJson } from "../output.js";
 
 interface DiffOptions {
   format: OutputFormat | undefined;

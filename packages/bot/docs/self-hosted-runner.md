@@ -3,6 +3,7 @@
 ## Overview
 
 The Qodex Bot runs on self-hosted runners to ensure:
+
 - Network isolation (egress controls)
 - No shared tenancy with other workloads
 - Full control over runner environment
@@ -11,12 +12,14 @@ The Qodex Bot runs on self-hosted runners to ensure:
 ## Runner Requirements
 
 ### Hardware
+
 - **CPU**: 2+ vCPUs
 - **RAM**: 4+ GB
 - **Disk**: 20+ GB free space
 - **Architecture**: x64 (amd64) or ARM64
 
 ### Software
+
 - **OS**: Ubuntu 22.04 LTS or later (recommended)
 - **Docker**: 24.0+ (for container isolation)
 - **Git**: 2.40+
@@ -24,6 +27,7 @@ The Qodex Bot runs on self-hosted runners to ensure:
 - **npm**: 12.2.1+ (matches `packageManager` in package.json)
 
 ### Network
+
 - **Egress**: Allow only:
   - `api.github.com` (443)
   - `registry.npmjs.org` (443)
@@ -210,6 +214,7 @@ CMD ["/bin/bash"]
 ```
 
 Build and run:
+
 ```bash
 docker build -t qodex-bot-runner -f Dockerfile.runner .
 docker run --rm -it \
@@ -236,6 +241,7 @@ Or use a fine-grained PAT with `admin:repo_hook` and `admin:org_hook` scopes.
 ### Labels
 
 Apply these labels to the runner:
+
 - `qodex` - General Qodex workflows
 - `bot` - Bot-specific workflows
 - `dependency-updates` - Dependency update workflows
@@ -260,6 +266,7 @@ df -h /opt/qodex-runner
 ### Updates
 
 Update runner monthly:
+
 ```bash
 /opt/qodex-runner/svc.sh stop
 cd /opt/qodex-runner
@@ -294,13 +301,13 @@ Configure log rotation in `/etc/logrotate.d/qodex-runner`:
 
 ## Troubleshooting
 
-| Issue | Solution |
-|-------|----------|
-| Runner offline | Check network, GitHub status, runner logs |
-| Permission denied | Verify runner user owns `/opt/qodex-runner` |
-| Docker not working | Check `docker` group membership, restart service |
-| Egress blocked | Verify iptables rules, DNS resolution |
-| Node version mismatch | Reinstall Node.js 22 from NodeSource |
+| Issue                 | Solution                                         |
+| --------------------- | ------------------------------------------------ |
+| Runner offline        | Check network, GitHub status, runner logs        |
+| Permission denied     | Verify runner user owns `/opt/qodex-runner`      |
+| Docker not working    | Check `docker` group membership, restart service |
+| Egress blocked        | Verify iptables rules, DNS resolution            |
+| Node version mismatch | Reinstall Node.js 22 from NodeSource             |
 
 ## Disaster Recovery
 

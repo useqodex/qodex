@@ -1,0 +1,8 @@
+{
+  "name": "syntax-fixture",
+  "exports": {
+    ".": {
+      "default": "./src/entry.ts"
+    }
+  }
+}

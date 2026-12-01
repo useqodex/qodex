@@ -17,13 +17,7 @@ export type DistributionChannel = z.infer<typeof DistributionChannel>;
 /**
  * Package types
  */
-export const PackageType = z.enum([
-  "library",
-  "cli",
-  "container",
-  "binary",
-  "documentation",
-]);
+export const PackageType = z.enum(["library", "cli", "container", "binary", "documentation"]);
 export type PackageType = z.infer<typeof PackageType>;
 
 /**
@@ -71,20 +65,20 @@ export const ArtifactMetadataSchema = z.object({
       z.object({
         name: z.string(),
         email: z.string().email().optional(),
-      })
+      }),
     )
     .default([]),
   files: z.array(z.string()).default([]),
-  bin: z.record(z.string()).optional(),
+  bin: z.record(z.string(), z.string()).optional(),
   main: z.string().optional(),
   module: z.string().optional(),
   types: z.string().optional(),
-  exports: z.record(z.unknown()).optional(),
-  engines: z.record(z.string()).optional(),
-  peerDependencies: z.record(z.string()).optional(),
-  dependencies: z.record(z.string()).optional(),
-  devDependencies: z.record(z.string()).optional(),
-  scripts: z.record(z.string()).optional(),
+  exports: z.record(z.string(), z.unknown()).optional(),
+  engines: z.record(z.string(), z.string()).optional(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
+  scripts: z.record(z.string(), z.string()).optional(),
   os: z.array(z.string()).optional(),
   cpu: z.array(z.string()).optional(),
   tarballUrl: z.string().url().optional(),
@@ -96,7 +90,7 @@ export const ArtifactMetadataSchema = z.object({
         algorithm: z.string(),
         signature: z.string(),
         keyId: z.string().optional(),
-      })
+      }),
     )
     .default([]),
   provenance: z
@@ -124,10 +118,10 @@ export const NpmPackageManifestSchema = z.object({
   main: z.string().optional(),
   module: z.string().optional(),
   types: z.string().optional(),
-  exports: z.record(z.unknown()).optional(),
+  exports: z.record(z.string(), z.unknown()).optional(),
   files: z.array(z.string()).default([]),
-  bin: z.record(z.string()).optional(),
-  scripts: z.record(z.string()).optional(),
+  bin: z.record(z.string(), z.string()).optional(),
+  scripts: z.record(z.string(), z.string()).optional(),
   keywords: z.array(z.string()).default([]),
   author: z
     .object({
@@ -151,11 +145,11 @@ export const NpmPackageManifestSchema = z.object({
     })
     .optional(),
   homepage: z.string().url().optional(),
-  engines: z.record(z.string()).optional(),
-  peerDependencies: z.record(z.string()).optional(),
-  dependencies: z.record(z.string()).optional(),
-  devDependencies: z.record(z.string()).optional(),
-  optionalDependencies: z.record(z.string()).optional(),
+  engines: z.record(z.string(), z.string()).optional(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
+  dependencies: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
+  optionalDependencies: z.record(z.string(), z.string()).optional(),
   bundleDependencies: z.array(z.string()).default([]),
   os: z.array(z.string()).optional(),
   cpu: z.array(z.string()).optional(),
@@ -189,7 +183,7 @@ export const GitHubReleaseArtifactSchema = z.object({
         path: z.string(),
         contentType: z.string().optional(),
         label: z.string().optional(),
-      })
+      }),
     )
     .default([]),
 });
@@ -205,8 +199,8 @@ export const ContainerImageConfigSchema = z.object({
   dockerfile: z.string().default("Dockerfile"),
   context: z.string().default("."),
   platforms: z.array(PlatformTarget).default(["linux-x64", "linux-arm64"]),
-  buildArgs: z.record(z.string()).default({}),
-  labels: z.record(z.string()).default({}),
+  buildArgs: z.record(z.string(), z.string()).default({}),
+  labels: z.record(z.string(), z.string()).default({}),
   baseImage: z.string().optional(),
   sbom: z.boolean().default(true),
   sign: z.boolean().default(false),
@@ -235,7 +229,7 @@ export const ReleaseConfigSchema = z.object({
       channels: z.array(DistributionChannel).default(["npm"]),
       tag: z.string().optional(),
       access: z.enum(["public", "restricted"]).optional(),
-    })
+    }),
   ),
   qualityGates: z
     .object({
@@ -246,7 +240,7 @@ export const ReleaseConfigSchema = z.object({
       securityAudit: z.boolean().default(true),
       provenance: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   signing: z
     .object({
       enabled: z.boolean().default(false),
@@ -260,13 +254,13 @@ export const ReleaseConfigSchema = z.object({
       smokeTest: z.boolean().default(false),
       compatibilityTest: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   rollback: z
     .object({
       enabled: z.boolean().default(true),
       maxRetries: z.number().int().positive().default(3),
     })
-    .default({}),
+    .prefault({}),
 });
 export type ReleaseConfig = z.infer<typeof ReleaseConfigSchema>;
 
@@ -292,7 +286,7 @@ export const ReleaseResultSchema = z.object({
         })
         .optional(),
       errors: z.array(z.string()).default([]),
-    })
+    }),
   ),
   changelog: z.string().optional(),
   errors: z.array(z.string()).default([]),
@@ -324,7 +318,7 @@ export const BuildEnvironmentSchema = z.object({
       buildId: z.string().optional(),
       buildUrl: z.string().url().optional(),
     })
-    .default({}),
+    .prefault({}),
   source: z.object({
     repository: z.string().url(),
     revision: z.string(),
@@ -350,9 +344,9 @@ export const ReproducibilityResultSchema = z.object({
           path: z.string(),
           hash: z.string(),
           algorithm: z.string().default("sha256"),
-        })
+        }),
       ),
-    })
+    }),
   ),
   differences: z.array(
     z.object({
@@ -360,7 +354,7 @@ export const ReproducibilityResultSchema = z.object({
       buildA: z.string(),
       buildB: z.string(),
       diff: z.string().optional(),
-    })
+    }),
   ),
   summary: z.object({
     totalArtifacts: z.number(),
@@ -383,8 +377,8 @@ export const ValidationResultSchema = z.object({
       passed: z.boolean(),
       severity: z.enum(["error", "warning", "info"]),
       message: z.string().optional(),
-      details: z.record(z.unknown()).optional(),
-    })
+      details: z.record(z.string(), z.unknown()).optional(),
+    }),
   ),
   summary: z.object({
     errors: z.number(),

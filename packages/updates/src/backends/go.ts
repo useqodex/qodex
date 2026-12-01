@@ -1,6 +1,6 @@
 // Go execution backend (go get)
 
-import type { BackendUpdateEntry, ExecutionBackend, BackendExecutionOptions, ExecutionResult } from "./types.js";
+import type { BackendExecutionOptions, BackendUpdateEntry, ExecutionResult } from "./types.js";
 
 export interface GoExecutionOptions extends BackendExecutionOptions {
   modulePath?: string;

@@ -1,0 +1,4 @@
+{
+  "name": "reachable-fixture",
+  "main": "./src/main.ts"
+}

@@ -14,6 +14,7 @@ Security updates are provided for the latest stable release series.
 Please report security vulnerabilities through GitHub Security Advisories or by contacting the project maintainer at security@qodex.dev. Do not disclose security issues in public issues or discussions.
 
 We aim to:
+
 - Acknowledge receipt within 48 hours
 - Provide initial assessment within 7 days
 - Release patches for critical vulnerabilities within 30 days
@@ -34,12 +35,14 @@ We aim to:
 ## Threat Model
 
 ### Assets
+
 - User repository source code and dependency manifests
 - GitHub tokens (GITHUB_TOKEN, PATs)
 - npm registry credentials (for publishing)
 - Release artifacts and provenance
 
 ### Threat Actors
+
 - Compromised dependencies (supply chain)
 - Malicious pull requests (CI/CD injection)
 - Compromised GitHub Actions (tag mutation)
@@ -47,13 +50,14 @@ We aim to:
 - Insider threats
 
 ### Mitigations
-| Threat | Mitigation |
-|--------|------------|
+
+| Threat                  | Mitigation                                                          |
+| ----------------------- | ------------------------------------------------------------------- |
 | Supply chain compromise | Pin all Actions to SHA; `--ignore-scripts` default; SBOM generation |
-| CI/CD injection | Fork PR isolation; minimum permissions; no secrets in logs |
-| Tag mutation | All Actions pinned to 40-char SHA; immutable references |
-| Typosquatting | Package name validation; registry verification; lockfile validation |
-| Registry compromise | npm provenance; OIDC trusted publishing; checksum verification |
+| CI/CD injection         | Fork PR isolation; minimum permissions; no secrets in logs          |
+| Tag mutation            | All Actions pinned to 40-char SHA; immutable references             |
+| Typosquatting           | Package name validation; registry verification; lockfile validation |
+| Registry compromise     | npm provenance; OIDC trusted publishing; checksum verification      |
 
 ## Scope
 
@@ -61,17 +65,18 @@ Local analysis works without external source uploads. External advisory queries 
 
 ### Data Sent to External Services
 
-| Service | Data Sent | Purpose |
-|---------|-----------|---------|
-| OSV.dev | Package name, version, ecosystem | Vulnerability lookup |
-| GitHub Advisory Database | Package name, version | Security advisory lookup |
-| npm Registry | Package name, version range | Version resolution |
+| Service                  | Data Sent                        | Purpose                  |
+| ------------------------ | -------------------------------- | ------------------------ |
+| OSV.dev                  | Package name, version, ecosystem | Vulnerability lookup     |
+| GitHub Advisory Database | Package name, version            | Security advisory lookup |
+| npm Registry             | Package name, version range      | Version resolution       |
 
 No source code, file paths, or repository metadata is sent to external services during normal operation.
 
 ## Custom Scanner Policy
 
 Qodex supports custom security scanners through the plugin interface. Custom scanners:
+
 - Must be explicitly configured in qodex.config.ts
 - Run in the same isolated workspace as other operations
 - Cannot access secrets or elevated permissions
@@ -79,16 +84,16 @@ Qodex supports custom security scanners through the plugin interface. Custom sca
 
 ## Execution Boundaries
 
-| Operation | Isolation | Network Access | Scripts |
-|-----------|-----------|----------------|---------|
-| Dependency discovery | Process | Registry API only | Disabled |
-| Risk analysis | Process | OSV.dev, GitHub API | Disabled |
-| Update planning | Process | Registry API only | Disabled |
-| Update execution | Workspace (git worktree) | Registry API only | Disabled by default (`--ignore-scripts`) |
+| Operation            | Isolation                | Network Access      | Scripts                                  |
+| -------------------- | ------------------------ | ------------------- | ---------------------------------------- |
+| Dependency discovery | Process                  | Registry API only   | Disabled                                 |
+| Risk analysis        | Process                  | OSV.dev, GitHub API | Disabled                                 |
+| Update planning      | Process                  | Registry API only   | Disabled                                 |
+| Update execution     | Workspace (git worktree) | Registry API only   | Disabled by default (`--ignore-scripts`) |
 
 ## Release Security
 
-All releases follow the verifiable release process documented in [RELEASE_VERIFICATION.md](./RELEASE_VERIFICATION.md):
+All releases follow the verifiable release process documented in [release-verification.md](./release-verification.md):
 
 - Signed Git tags (GPG)
 - SBOM (SPDX-JSON)
@@ -99,6 +104,7 @@ All releases follow the verifiable release process documented in [RELEASE_VERIFI
 ## Security Audit Log
 
 Security-relevant events are logged to GitHub Actions workflow runs and include:
+
 - Dependency scan results
 - Risk assessment findings
 - Update execution logs (redacted)

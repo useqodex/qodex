@@ -2,7 +2,7 @@ import type { Adapter, AdapterContext } from "./adapter";
 import type { PluginInstance } from "./lifecycle";
 import type { ExtensionCategory, PluginManifest, ValidationResult } from "./manifest";
 import { validateManifest } from "./manifest";
-import { DEFAULT_SECURITY_POLICY, PermissionValidator } from "./security";
+import { defaultSecurityPolicy, PermissionValidator } from "./security";
 
 // ============================================================================
 // Plugin Scaffold Generator
@@ -821,7 +821,7 @@ export async function runDiagnostics(
   });
 
   // Check permissions
-  const permValidator = new PermissionValidator(DEFAULT_SECURITY_POLICY);
+  const permValidator = new PermissionValidator(defaultSecurityPolicy);
   const permResult = permValidator.validateManifest(plugin.manifest);
   checks.push({
     name: "Permission validation",
@@ -865,7 +865,7 @@ export async function runDiagnostics(
 // Example Adapters
 // ============================================================================
 
-export const EXAMPLE_ADAPTERS = {
+export const exampleAdapters = {
   "npm-registry": {
     name: "npm-registry",
     category: "package-registry" as ExtensionCategory,

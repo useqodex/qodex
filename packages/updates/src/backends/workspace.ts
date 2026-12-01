@@ -1,7 +1,7 @@
 // Isolated workspace utilities
 
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { mkdtemp, rm, cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
@@ -11,7 +11,7 @@ export async function createIsolatedWorkspace(
   sourceDir: string,
 ): Promise<{ workspaceDir: string; cleanup: () => Promise<void> }> {
   const workspaceDir = await mkdtemp(join(tmpdir(), "qodex-update-"));
-  
+
   // Copy package.json and lockfiles only (not node_modules)
   const filesToCopy = [
     "package.json",

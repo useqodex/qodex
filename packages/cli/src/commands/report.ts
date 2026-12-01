@@ -6,10 +6,10 @@ import type {
   ReviewFinding,
   RiskFinding,
 } from "@qodex/domain";
-import type { QodexConfig } from "../config";
-import { ExitCode } from "../exit-codes";
-import type { OutputFormat } from "../output";
-import { formatJson } from "../output";
+import type { QodexConfig } from "../config.js";
+import { ExitCode } from "../exit-codes.js";
+import type { OutputFormat } from "../output.js";
+import { formatJson } from "../output.js";
 
 interface ReportInput {
   command: "scan" | "risk" | "update" | "full";

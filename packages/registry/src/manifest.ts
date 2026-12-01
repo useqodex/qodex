@@ -62,7 +62,8 @@ function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
       return;
     }
 
-    const part = patternParts[0]!;
+    const part = patternParts[0];
+    if (part === undefined) return;
     const remaining: string[] = patternParts.slice(1);
 
     if (part === "**") {
@@ -86,7 +87,16 @@ function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
         const entries = fs.readdirSync(currentPath, { withFileTypes: true });
         for (const entry of entries) {
           if (entry.isDirectory()) {
-            walk(path.join(currentPath, entry.name), remaining);
+            const dirPath = path.join(currentPath, entry.name);
+            // If this is the last pattern part, look for package.json inside this directory
+            if (remaining.length === 0) {
+              const pkgJsonPath = path.join(dirPath, "package.json");
+              if (fs.existsSync(pkgJsonPath)) {
+                results.push(pkgJsonPath);
+              }
+            } else {
+              walk(dirPath, remaining);
+            }
           }
         }
       } catch {
@@ -101,8 +111,8 @@ function matchWorkspacePatterns(rootPath: string, pattern: string): string[] {
     }
   }
 
-  // Split pattern into parts
-  const patternParts: string[] = pattern.split(path.sep).filter((p) => p.length > 0);
+  // Split pattern into parts - handle both / and \ as separators
+  const patternParts: string[] = pattern.split(/[/\\]/).filter((p) => p.length > 0);
   walk(rootPath, patternParts);
 
   return results;

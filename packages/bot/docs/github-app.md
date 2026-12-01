@@ -5,20 +5,23 @@
 The Qodex Bot GitHub App requires the following minimum permissions:
 
 ### Repository Permissions
-| Permission | Access | Reason |
-|------------|--------|--------|
-| Contents | Read & Write | Clone repo, create branches, push commits |
-| Pull Requests | Read & Write | Create PRs, read reviews, add labels |
-| Checks | Read & Write | Read CI status, create check runs |
-| Metadata | Read | Basic repository info |
+
+| Permission    | Access       | Reason                                    |
+| ------------- | ------------ | ----------------------------------------- |
+| Contents      | Read & Write | Clone repo, create branches, push commits |
+| Pull Requests | Read & Write | Create PRs, read reviews, add labels      |
+| Checks        | Read & Write | Read CI status, create check runs         |
+| Metadata      | Read         | Basic repository info                     |
 
 ### Organization Permissions (if applicable)
-| Permission | Access | Reason |
-|------------|--------|--------|
-| Members | Read | Verify reviewer membership |
-| Administration | None | Not needed |
+
+| Permission     | Access | Reason                     |
+| -------------- | ------ | -------------------------- |
+| Members        | Read   | Verify reviewer membership |
+| Administration | None   | Not needed                 |
 
 ### Events to Subscribe
+
 - `pull_request` - For gatekeeper review checks
 - `push` - For detector/executor triggers
 - `workflow_run` - For CI status monitoring

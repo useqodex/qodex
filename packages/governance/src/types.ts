@@ -48,7 +48,7 @@ export const PolicyRuleSchema = z.object({
   category: PolicyCategory,
   severity: PolicySeverity,
   enabled: z.boolean().default(true),
-  configuration: z.record(z.unknown()).default({}),
+  configuration: z.record(z.string(), z.unknown()).default({}),
   source: PolicySourceSchema.optional(),
 });
 export type PolicyRule = z.infer<typeof PolicyRuleSchema>;
@@ -63,7 +63,7 @@ export const PolicyDefinitionSchema = z.object({
   scope: PolicyScope,
   rules: z.array(PolicyRuleSchema),
   extends: z.array(z.string()).default([]),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 export type PolicyDefinition = z.infer<typeof PolicyDefinitionSchema>;
 
@@ -121,7 +121,7 @@ export const PolicyExceptionSchema = z.object({
   approvedAt: z.string().datetime(),
   expiresAt: z.string().datetime().optional(),
   status: z.enum(["active", "expired", "revoked", "pending"]),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 export type PolicyException = z.infer<typeof PolicyExceptionSchema>;
 
@@ -313,7 +313,7 @@ export const AuditRecordSchema = z.object({
     id: z.string(),
     name: z.string().optional(),
   }),
-  details: z.record(z.unknown()),
+  details: z.record(z.string(), z.unknown()),
   context: z
     .object({
       ip: z.string().optional(),

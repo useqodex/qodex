@@ -6,6 +6,13 @@
   "description": "Qodex CI Regression Intelligence: JUnit/Jest/Vitest parsers, workflow log reader, failure fingerprints, baseline/candidate models, test diff, infrastructure classification, flaky test heuristics, dependency correlation, confidence classifications, evidence reports",
   "main": "dist/index.js",
   "types": "dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "build": "tsc",
     "check-types": "tsc --noEmit",
@@ -20,7 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.8.0",
-    "vitest": "^3.2.0"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

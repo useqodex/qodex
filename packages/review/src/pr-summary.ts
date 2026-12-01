@@ -11,12 +11,12 @@ import type {
   ReviewSeverity,
   TestImpactSummary,
 } from "./types";
-import { DEFAULT_REVIEW_CONFIG } from "./types";
+import { defaultReviewConfig } from "./types";
 
 export function generatePRSummary(
   findings: ReviewFinding[],
   context: ReviewContext,
-  config: ReviewConfig = DEFAULT_REVIEW_CONFIG,
+  config: ReviewConfig = defaultReviewConfig,
 ): PRSummary {
   const findingsBySeverity: Record<ReviewSeverity, number> = {
     critical: 0,
@@ -90,7 +90,9 @@ function calculateRiskScore(findings: ReviewFinding[], context: ReviewContext): 
   if (context.codeImpactAnalysis) {
     score += context.codeImpactAnalysis.packageImpacts.length * 5;
     score +=
-      context.codeImpactAnalysis.packageImpacts.flatMap((pi) => pi.breakingChanges).length * 10;
+      context.codeImpactAnalysis.packageImpacts.flatMap(
+        (pi: { breakingChanges: unknown[] }) => pi.breakingChanges,
+      ).length * 10;
   }
 
   if (context.riskFindings.length > 0) {
@@ -126,7 +128,7 @@ export function createReviewResult(
   context: ReviewContext,
   findings: ReviewFinding[],
   inlineComments: InlineComment[],
-  config: ReviewConfig = DEFAULT_REVIEW_CONFIG,
+  config: ReviewConfig = defaultReviewConfig,
 ): ReviewResult {
   const summary = generatePRSummary(findings, context, config);
 

@@ -1,5 +1,7 @@
 // Remediation executor: safe execution orchestration with approval, policy, and recovery
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type CancellationToken,
   createCancellationToken,
@@ -13,12 +15,9 @@ import {
 } from "@qodex/common/async";
 import { createDiagnostics, type Diagnostics, OperationTracker } from "@qodex/common/diagnostics";
 import { wrapError } from "@qodex/common/errors";
-import { safeCopyFile, safeReadFile } from "@qodex/common/fs";
+import { safeCopyFile } from "@qodex/common/fs";
 import type { UpdateEntry, UpdatePlan, UpdateResult, UpdateType } from "@qodex/domain";
 import { executeUpdatePlan, type ExecutorOptions as UpdateExecutorOptions } from "@qodex/updates";
-import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import type {
   ActionExecutionResult,
   ApprovalRequest,
@@ -476,11 +475,7 @@ async function executeAddDependency(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetPackage || !action.targetVersion) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target package or version specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target package or version specified");
   }
 
   const packageJsonPath = join(workingDirectory, "package.json");
@@ -496,11 +491,7 @@ async function executeAddDependency(
     }
     packageJson[depType][action.targetPackage.name] = action.targetVersion;
 
-    await fs.writeFile(
-      packageJsonPath,
-      JSON.stringify(packageJson, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
 
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
@@ -560,11 +551,7 @@ async function executeRemoveDependency(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetPackage) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target package specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target package specified");
   }
 
   const packageJsonPath = join(workingDirectory, "package.json");
@@ -596,11 +583,7 @@ async function executeRemoveDependency(
       );
     }
 
-    await fs.writeFile(
-      packageJsonPath,
-      JSON.stringify(packageJson, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
 
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
@@ -660,11 +643,7 @@ async function executeReplaceDependency(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetPackage || !action.targetVersion) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target package or version specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target package or version specified");
   }
 
   const packageJsonPath = join(workingDirectory, "package.json");
@@ -696,11 +675,7 @@ async function executeReplaceDependency(
       );
     }
 
-    await fs.writeFile(
-      packageJsonPath,
-      JSON.stringify(packageJson, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
 
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
@@ -760,11 +735,7 @@ async function executePatchManifest(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetFile) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target file specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target file specified");
   }
 
   const targetPath = join(workingDirectory, action.targetFile);
@@ -779,11 +750,7 @@ async function executePatchManifest(
       manifest[key] = value;
     }
 
-    await fs.writeFile(
-      targetPath,
-      JSON.stringify(manifest, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(targetPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
     const completedAt = new Date().toISOString();
     return {
@@ -831,11 +798,7 @@ async function executePatchLockfile(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetFile) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target file specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target file specified");
   }
 
   const targetPath = join(workingDirectory, action.targetFile);
@@ -850,11 +813,7 @@ async function executePatchLockfile(
       lockfile[key] = value;
     }
 
-    await fs.writeFile(
-      targetPath,
-      JSON.stringify(lockfile, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(targetPath, `${JSON.stringify(lockfile, null, 2)}\n`, "utf8");
 
     const completedAt = new Date().toISOString();
     return {
@@ -902,11 +861,7 @@ async function executeCodeTransform(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetFile) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target file specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target file specified");
   }
 
   const targetPath = join(workingDirectory, action.targetFile);
@@ -977,11 +932,7 @@ async function executeConfigTransform(
   const workingDirectory = options.workingDirectory;
 
   if (!action.targetFile) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No target file specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No target file specified");
   }
 
   const targetPath = join(workingDirectory, action.targetFile);
@@ -996,11 +947,7 @@ async function executeConfigTransform(
       config[key] = value;
     }
 
-    await fs.writeFile(
-      targetPath,
-      JSON.stringify(config, null, 2) + "\n",
-      "utf8",
-    );
+    await fs.writeFile(targetPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
 
     const completedAt = new Date().toISOString();
     return {
@@ -1049,11 +996,7 @@ async function executeRunScript(
 
   const script = (action.parameters.script as string) ?? "";
   if (!script) {
-    return createFailedResult(
-      action.actionId,
-      startedAt,
-      "No script specified",
-    );
+    return createFailedResult(action.actionId, startedAt, "No script specified");
   }
 
   try {
@@ -1184,23 +1127,17 @@ function createFailedResult(
   };
 }
 
-const BACKUP_DIR = join(tmpdir(), "qodex-remediation-backups");
+const backupDir = join(tmpdir(), "qodex-remediation-backups");
 
 async function ensureBackupDir(): Promise<void> {
   const fs = await import("node:fs/promises");
-  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  await fs.mkdir(backupDir, { recursive: true });
 }
 
-async function backupFileForAction(
-  filePath: string,
-  workingDirectory: string,
-): Promise<string> {
+async function backupFileForAction(filePath: string, workingDirectory: string): Promise<string> {
   await ensureBackupDir();
-  const relativePath = filePath.replace(workingDirectory + "/", "");
-  const backupPath = join(
-    BACKUP_DIR,
-    `${Date.now()}-${relativePath.replace(/\//g, "_")}`,
-  );
+  const relativePath = filePath.replace(`${workingDirectory}/`, "");
+  const backupPath = join(backupDir, `${Date.now()}-${relativePath.replace(/\//g, "_")}`);
   await safeCopyFile(filePath, backupPath, { allowAbsolute: true });
   return backupPath;
 }
@@ -1245,9 +1182,7 @@ async function createRecoveryState(
 
   for (const filePath of filesToBackup) {
     try {
-      const stat = await import("node:fs/promises").then((fs) =>
-        fs.stat(filePath),
-      );
+      const stat = await import("node:fs/promises").then((fs) => fs.stat(filePath));
       if (stat.isFile()) {
         const backupPath = await backupFileForAction(filePath, workingDirectory);
         backupPaths.push(backupPath);
@@ -1286,102 +1221,109 @@ async function runVerification(
   const checks: VerificationCheck[] = [];
 
   // Check 1: package.json is valid JSON
-    const pkgStart = Date.now();
-    let pkgOutcome: VerificationCheck["actualOutcome"] = "failed";
-    let pkgOutput: string | undefined;
-    try {
-      const fs = await import("node:fs/promises");
-      const content = await fs.readFile(join(workingDirectory, "package.json"), "utf8");
-      JSON.parse(content);
-      pkgOutcome = "passed";
-      pkgOutput = "package.json is valid JSON";
-    } catch (error) {
-      pkgOutput = error instanceof Error ? error.message : String(error);
-    }
-    checks.push({
-      checkId: "package-json-validation",
-      name: "Package JSON Validation",
-      type: "dependency-analysis",
-      command: ["qodex", "scan"],
-      expectedOutcome: "pass",
-      actualOutcome: pkgOutcome,
-      output: pkgOutput,
-      durationMs: Date.now() - pkgStart,
-    });
+  const pkgStart = Date.now();
+  let pkgOutcome: VerificationCheck["actualOutcome"] = "failed";
+  let pkgOutput: string | undefined;
+  try {
+    const fs = await import("node:fs/promises");
+    const content = await fs.readFile(join(workingDirectory, "package.json"), "utf8");
+    JSON.parse(content);
+    pkgOutcome = "passed";
+    pkgOutput = "package.json is valid JSON";
+  } catch (error) {
+    pkgOutput = error instanceof Error ? error.message : String(error);
+  }
+  checks.push({
+    checkId: "package-json-validation",
+    name: "Package JSON Validation",
+    type: "dependency-analysis",
+    command: ["qodex", "scan"],
+    expectedOutcome: "pass",
+    actualOutcome: pkgOutcome,
+    output: pkgOutput,
+    durationMs: Date.now() - pkgStart,
+  });
 
   // Check 2: lockfile exists and is valid JSON (for npm)
-    const lockStart = Date.now();
-    let lockOutcome: VerificationCheck["actualOutcome"] = "failed";
-    let lockOutput: string | undefined;
-    try {
-      const fs = await import("node:fs/promises");
-      const lockContent = await fs.readFile(join(workingDirectory, "package-lock.json"), "utf8");
-      JSON.parse(lockContent);
-      lockOutcome = "passed";
-      lockOutput = "package-lock.json is valid JSON";
-    } catch {
-      // Lockfile may not exist; treat as warning not failure
-      lockOutcome = "skipped";
-      lockOutput = "No package-lock.json found";
-    }
-    checks.push({
-      checkId: "lockfile-validation",
-      name: "Lockfile Validation",
-      type: "dependency-analysis",
-      command: ["qodex", "scan"],
-      expectedOutcome: "pass",
-      actualOutcome: lockOutcome,
-      output: lockOutput,
-      durationMs: Date.now() - lockStart,
-    });
+  const lockStart = Date.now();
+  let lockOutcome: VerificationCheck["actualOutcome"] = "failed";
+  let lockOutput: string | undefined;
+  try {
+    const fs = await import("node:fs/promises");
+    const lockContent = await fs.readFile(join(workingDirectory, "package-lock.json"), "utf8");
+    JSON.parse(lockContent);
+    lockOutcome = "passed";
+    lockOutput = "package-lock.json is valid JSON";
+  } catch {
+    // Lockfile may not exist; treat as warning not failure
+    lockOutcome = "skipped";
+    lockOutput = "No package-lock.json found";
+  }
+  checks.push({
+    checkId: "lockfile-validation",
+    name: "Lockfile Validation",
+    type: "dependency-analysis",
+    command: ["qodex", "scan"],
+    expectedOutcome: "pass",
+    actualOutcome: lockOutcome,
+    output: lockOutput,
+    durationMs: Date.now() - lockStart,
+  });
 
   // Check 3: verify updated packages are reflected in package.json
-    const verifyStart = Date.now();
-    let verifyOutcome: VerificationCheck["actualOutcome"] = "passed";
-    let verifyOutput: string | undefined;
-    try {
-      const fs = await import("node:fs/promises");
-      const content = await fs.readFile(join(workingDirectory, "package.json"), "utf8");
-      const pkg = JSON.parse(content);
-      const depTypes = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-      let allUpdated = true;
-      for (const actionResult of executionResult.actions) {
-        if (!actionResult.success) continue;
-        const action = plan.actions.find((a) => a.actionId === actionResult.actionId);
-        if (!action || !action.targetPackage || !action.targetVersion) continue;
-        let found = false;
-        for (const depType of depTypes) {
-          if (pkg[depType]?.[action.targetPackage.name] === action.targetVersion) {
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          allUpdated = false;
+  const verifyStart = Date.now();
+  let verifyOutcome: VerificationCheck["actualOutcome"] = "passed";
+  let verifyOutput: string | undefined;
+  try {
+    const fs = await import("node:fs/promises");
+    const content = await fs.readFile(join(workingDirectory, "package.json"), "utf8");
+    const pkg = JSON.parse(content);
+    const depTypes = [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ];
+    let allUpdated = true;
+    for (const actionResult of executionResult.actions) {
+      if (!actionResult.success) continue;
+      const action = plan.actions.find((a) => a.actionId === actionResult.actionId);
+      if (!action?.targetPackage || !action.targetVersion) continue;
+      let found = false;
+      for (const depType of depTypes) {
+        if (pkg[depType]?.[action.targetPackage.name] === action.targetVersion) {
+          found = true;
           break;
         }
       }
-      verifyOutcome = allUpdated ? "passed" : "failed";
-      verifyOutput = allUpdated
-        ? "All updated package versions are reflected in package.json"
-        : "Some updated package versions are not reflected in package.json";
-    } catch (error) {
-      verifyOutcome = "failed";
-      verifyOutput = error instanceof Error ? error.message : String(error);
+      if (!found) {
+        allUpdated = false;
+        break;
+      }
     }
-    checks.push({
-      checkId: "package-version-verification",
-      name: "Package Version Verification",
-      type: "dependency-analysis",
-      command: ["qodex", "inspect"],
-      expectedOutcome: "pass",
-      actualOutcome: verifyOutcome,
-      output: verifyOutput,
-      durationMs: Date.now() - verifyStart,
-    });
+    verifyOutcome = allUpdated ? "passed" : "failed";
+    verifyOutput = allUpdated
+      ? "All updated package versions are reflected in package.json"
+      : "Some updated package versions are not reflected in package.json";
+  } catch (error) {
+    verifyOutcome = "failed";
+    verifyOutput = error instanceof Error ? error.message : String(error);
+  }
+  checks.push({
+    checkId: "package-version-verification",
+    name: "Package Version Verification",
+    type: "dependency-analysis",
+    command: ["qodex", "inspect"],
+    expectedOutcome: "pass",
+    actualOutcome: verifyOutcome,
+    output: verifyOutput,
+    durationMs: Date.now() - verifyStart,
+  });
 
   const completedAt = new Date().toISOString();
-  const overallPassed = checks.every((c) => c.actualOutcome === "passed" || c.actualOutcome === "skipped");
+  const overallPassed = checks.every(
+    (c) => c.actualOutcome === "passed" || c.actualOutcome === "skipped",
+  );
 
   const result: VerificationResult = {
     verificationId,
@@ -1479,7 +1421,7 @@ export async function rollbackRemediation(
 
     for (const actionResult of executionResult.actions) {
       const recoveryState = actionResult.recoveryState;
-      if (!recoveryState || !recoveryState.backupPaths) continue;
+      if (!recoveryState?.backupPaths) continue;
 
       for (const backupPath of recoveryState.backupPaths) {
         // Derive target path from backup filename

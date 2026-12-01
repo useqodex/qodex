@@ -1,5 +1,6 @@
 // Risk analysis engine
 
+import { createDiagnostics } from "@qodex/common/diagnostics";
 import type {
   DependencyRecord,
   EvidenceRecord,
@@ -9,10 +10,9 @@ import type {
   RiskFinding,
   RiskSeverity,
 } from "@qodex/domain";
+import { compareSemVer, parseSemVer } from "@qodex/registry";
 import type { Advisory, AdvisoryProvider, AffectedRange } from "./advisory";
 import { OsvProvider } from "./osv";
-import { compareSemVer, parseSemVer, satisfiesRange } from "@qodex/registry";
-import { createDiagnostics, type Diagnostics } from "@qodex/common/diagnostics";
 
 export type { RiskFinding } from "@qodex/domain";
 
@@ -215,7 +215,14 @@ export class RiskEngine {
     if (versions.length === 0) return undefined;
 
     // Parse all versions and filter valid semver
-    const parsedVersions: Array<{ major: number; minor: number; patch: number; prerelease: string[]; build: string[]; raw: string }> = [];
+    const parsedVersions: Array<{
+      major: number;
+      minor: number;
+      patch: number;
+      prerelease: string[];
+      build: string[];
+      raw: string;
+    }> = [];
     for (const v of versions) {
       const parsed = parseSemVer(v);
       if (parsed) parsedVersions.push(parsed);
@@ -224,9 +231,12 @@ export class RiskEngine {
     if (parsedVersions.length === 0) return versions.sort().pop();
 
     // Sort by semver and return the highest
-    let maxVersion = parsedVersions[0]!;
+    const firstVersion = parsedVersions.at(0);
+    if (!firstVersion) return versions.sort().pop();
+    let maxVersion = firstVersion;
     for (let i = 1; i < parsedVersions.length; i++) {
-      const current = parsedVersions[i]!;
+      const current = parsedVersions[i];
+      if (!current) continue;
       if (compareSemVer(current, maxVersion) > 0) {
         maxVersion = current;
       }
@@ -294,11 +304,17 @@ export class RiskEngine {
     return false;
   }
 
-  private findFixedVersion(version: string, ranges: AffectedRange[], ecosystem?: string): string | undefined {
+  private findFixedVersion(
+    version: string,
+    ranges: AffectedRange[],
+    ecosystem?: string,
+  ): string | undefined {
     for (const range of ranges) {
       if (range.fixedVersions && range.fixedVersions.length > 0) {
         // Find the lowest fixed version that's greater than current
-        const candidates = range.fixedVersions.filter((v) => this.compareVersions(v, version, ecosystem) > 0);
+        const candidates = range.fixedVersions.filter(
+          (v) => this.compareVersions(v, version, ecosystem) > 0,
+        );
         if (candidates.length > 0) {
           return candidates.sort((a, b) => this.compareVersions(a, b, ecosystem))[0];
         }

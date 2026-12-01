@@ -38,8 +38,8 @@ function parseKnowledgeArgs(args: string[]): KnowledgeOptions {
   return options;
 }
 
-const KNOWLEDGE_DIR = ".qodex/knowledge";
-const INDEX_FILE = "index.json";
+const knowledgeDir = ".qodex/knowledge";
+const indexFile = "index.json";
 
 interface KnowledgeIndex {
   version: number;
@@ -92,12 +92,12 @@ interface StructureEntry {
 
 function getKnowledgeDir(root?: string): string {
   const path = require("node:path");
-  return path.resolve(root ?? process.cwd(), KNOWLEDGE_DIR);
+  return path.resolve(root ?? process.cwd(), knowledgeDir);
 }
 
 function getIndexPath(root?: string): string {
   const path = require("node:path");
-  return path.join(getKnowledgeDir(root), INDEX_FILE);
+  return path.join(getKnowledgeDir(root), indexFile);
 }
 
 async function loadIndex(root?: string): Promise<KnowledgeIndex | null> {
@@ -336,7 +336,8 @@ function extractSymbols(content: string, file: string, symbols: SymbolEntry[]): 
   const lines = content.split("\n");
 
   for (let i = 0; i < lines.length; i++) {
-    const lineText = lines[i]!;
+    const lineText = lines[i];
+    if (!lineText) continue;
     const lineNum = i + 1;
 
     // Export functions
