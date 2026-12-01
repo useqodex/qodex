@@ -84,14 +84,12 @@ export class ChecksRenderer {
   private createDetailText(report: Report): string {
     const lines: string[] = [];
 
-    // Analysis overview table
+    // Keep the check details compatible with GitHub's native Markdown rendering.
     if (report.summary.length > 0) {
       lines.push("## Analysis Overview");
       lines.push("");
-      lines.push("| Metric | Result |");
-      lines.push("|---|---:|");
       for (const metric of report.summary) {
-        lines.push(`| ${metric.label} | ${metric.value}${metric.unit ? ` ${metric.unit}` : ""} |`);
+        lines.push(`- **${metric.label}**: ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`);
       }
       lines.push("");
     }

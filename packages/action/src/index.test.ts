@@ -15,6 +15,7 @@ vi.mock("@actions/core", () => ({
   setFailed: vi.fn(),
   info: vi.fn(),
   warning: vi.fn(),
+  error: vi.fn(),
   debug: vi.fn(),
   summary: {
     addHeading: vi.fn().mockReturnThis(),
@@ -41,6 +42,15 @@ vi.mock("@actions/github", () => ({
     rest: {
       pulls: {
         get: vi.fn(),
+      },
+      checks: {
+        listForRef: vi.fn().mockResolvedValue({ data: { check_runs: [] } }),
+        create: vi
+          .fn()
+          .mockResolvedValue({ data: { html_url: "https://github.com/test/test-repo/checks/1" } }),
+        update: vi
+          .fn()
+          .mockResolvedValue({ data: { html_url: "https://github.com/test/test-repo/checks/1" } }),
       },
     },
   })),
@@ -183,6 +193,61 @@ describe("Action entry point", () => {
 
     expect(mockSetOutput).toHaveBeenCalledWith("exit-code", "0");
     expect(mockSetOutput).toHaveBeenCalledWith("scan-result", expect.stringContaining("skipped"));
+  });
+
+  it("creates a native GitHub Check Run for pull requests", async () => {
+    const checks = {
+      listForRef: vi.fn().mockResolvedValue({ data: { check_runs: [] } }),
+      create: vi
+        .fn()
+        .mockResolvedValue({ data: { html_url: "https://github.com/test/test-repo/checks/1" } }),
+      update: vi.fn(),
+    };
+    const octokit = {
+      rest: {
+        pulls: {
+          get: vi.fn().mockResolvedValue({
+            data: {
+              head: { repo: { fork: false }, ref: "feature", sha: "def456" },
+              base: {
+                ref: "main",
+                sha: "abc123",
+                repo: { owner: "test", name: "test-repo" },
+              },
+            },
+          }),
+        },
+        checks,
+      },
+    };
+
+    vi.doMock("@actions/github", () => ({
+      context: {
+        ref: "refs/pull/1/merge",
+        sha: "abc123",
+        repo: { owner: "test", repo: "test-repo" },
+        payload: { pull_request: { number: 1 } },
+        eventName: "pull_request",
+        runId: 123,
+      },
+      getOctokit: vi.fn(() => octokit),
+    }));
+
+    vi.resetModules();
+    setupMocks("scan");
+    await import("../src/index.js");
+
+    await vi.waitFor(() => expect(checks.create).toHaveBeenCalled());
+    expect(checks.create.mock.calls[0]?.[0]).toMatchObject({
+      name: "Qodex / Scan",
+      head_sha: "abc123",
+      status: "completed",
+      conclusion: "success",
+    });
+    expect(core.summary.addLink).toHaveBeenCalledWith(
+      "Open Qodex Check Run",
+      "https://github.com/test/test-repo/checks/1",
+    );
   });
 });
 

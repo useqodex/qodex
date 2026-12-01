@@ -72,7 +72,7 @@ Qodex does not use Dependabot or Renovate as its updater. Qodex owns update disc
 
 - Local CLI (`qodex`)
 - GitHub Action
-- Native GitHub Job Summary components (headings, lists, links, collapsible details) and workflow annotations
+- Native GitHub Check Runs, workflow annotations, and concise Job Summaries
 - Pull Request comments and reviews
 - MCP server (STDIO)
 - Agent skills

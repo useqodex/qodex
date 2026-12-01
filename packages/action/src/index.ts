@@ -608,7 +608,7 @@ async function createCheckRun(
     | "skipped"
     | "timed_out"
     | "action_required",
-): Promise<void> {
+): Promise<string | undefined> {
   const octokit = github.getOctokit(token);
 
   try {
@@ -627,7 +627,7 @@ async function createCheckRun(
       if (!checkRun) {
         throw new Error("Expected check run to exist");
       }
-      await octokit.rest.checks.update({
+      const { data: updatedCheckRun } = await octokit.rest.checks.update({
         owner: github.context.repo.owner,
         repo: github.context.repo.repo,
         check_run_id: checkRun.id,
@@ -638,9 +638,10 @@ async function createCheckRun(
         output,
       });
       core.info(`Updated check run: ${name}`);
+      return updatedCheckRun.html_url ?? undefined;
     } else {
       // Create new check run
-      await octokit.rest.checks.create({
+      const { data: createdCheckRun } = await octokit.rest.checks.create({
         owner: github.context.repo.owner,
         repo: github.context.repo.repo,
         name,
@@ -650,9 +651,11 @@ async function createCheckRun(
         output,
       });
       core.info(`Created check run: ${name}`);
+      return createdCheckRun.html_url ?? undefined;
     }
   } catch (error) {
     core.warning(`Failed to create/update check run: ${error}`);
+    return undefined;
   }
 }
 
@@ -695,7 +698,11 @@ function formatSummaryFinding(finding: Report["findings"][number]): string {
   return escapeSummaryText(text.slice(0, 1000));
 }
 
-function appendWorkflowSummary(report: Report, context: GitHubRenderContext): void {
+function appendWorkflowSummary(
+  report: Report,
+  context: GitHubRenderContext,
+  checkRunUrl?: string,
+): void {
   const summary = core.summary;
   const status = `${statusIcons[report.status] ?? ""} ${statusLabels[report.status] ?? report.status}`;
 
@@ -703,10 +710,11 @@ function appendWorkflowSummary(report: Report, context: GitHubRenderContext): vo
   if (report.subtitle) summary.addQuote(escapeSummaryText(report.subtitle));
   summary.addQuote(`${status} · ${(report.execution.durationMs / 1000).toFixed(2)} seconds`);
 
-  if (report.summary.length > 0) {
-    summary.addHeading("Overview", 2);
+  const keyMetrics = report.summary.slice(0, 4);
+  if (keyMetrics.length > 0) {
+    summary.addHeading("Key results", 2);
     summary.addList(
-      report.summary.map((metric) =>
+      keyMetrics.map((metric) =>
         escapeSummaryText(
           `${metric.label}: ${metric.value}${metric.unit ? ` ${metric.unit}` : ""}`,
         ),
@@ -718,21 +726,28 @@ function appendWorkflowSummary(report: Report, context: GitHubRenderContext): vo
   if (report.findings.length === 0) {
     summary.addQuote("No findings detected.");
   } else {
-    const visibleFindings = report.findings.slice(0, 20);
-    summary.addList(visibleFindings.map(formatSummaryFinding));
-
-    const additionalFindings = report.findings.slice(20, 100);
-    if (additionalFindings.length > 0) {
-      summary.addDetails(
-        `${additionalFindings.length} additional findings`,
-        renderSummaryDetails(additionalFindings.map(formatSummaryFinding).join("\n")),
-      );
+    const severityCounts = new Map<Severity, number>();
+    for (const finding of report.findings) {
+      severityCounts.set(finding.severity, (severityCounts.get(finding.severity) ?? 0) + 1);
     }
+    summary.addList(
+      (["critical", "high", "moderate", "low", "info"] as Severity[])
+        .filter((severity) => severityCounts.has(severity))
+        .map(
+          (severity) =>
+            `${severityIcons[severity]} ${severityLabels[severity]}: ${severityCounts.get(severity)}`,
+        ),
+    );
 
-    const omittedCount =
-      report.findings.length - visibleFindings.length - additionalFindings.length;
+    const detailedFindings = report.findings.slice(0, 100);
+    summary.addDetails(
+      "Finding details",
+      renderSummaryDetails(detailedFindings.map(formatSummaryFinding).join("\n")),
+    );
+
+    const omittedCount = report.findings.length - detailedFindings.length;
     if (omittedCount > 0) {
-      summary.addQuote(`${omittedCount} additional findings omitted from this summary.`);
+      summary.addQuote(`${omittedCount} additional findings are included in the report artifact.`);
     }
   }
 
@@ -753,12 +768,13 @@ function appendWorkflowSummary(report: Report, context: GitHubRenderContext): vo
   summary.addDetails("Execution details", renderSummaryDetails(executionDetails.join("\n")));
 
   const links = [
-    ...(context.runUrl ? [{ label: "View workflow run", url: context.runUrl }] : []),
-    ...(context.prUrl ? [{ label: "View pull request", url: context.prUrl }] : []),
+    ...(checkRunUrl ? [{ label: "Open Qodex Check Run", url: checkRunUrl }] : []),
+    ...(context.runUrl ? [{ label: "Open workflow run", url: context.runUrl }] : []),
+    ...(context.prUrl ? [{ label: "Open pull request", url: context.prUrl }] : []),
     ...(context.repository && context.commitSha
       ? [
           {
-            label: "View commit",
+            label: "Open commit",
             url: `https://github.com/${context.repository}/commit/${context.commitSha}`,
           },
         ]
@@ -843,7 +859,23 @@ async function main(): Promise<void> {
           ? buildRiskReport(result.report as RiskReportData)
           : buildUpdateReport(result.report as UpdateReportData);
 
-    appendWorkflowSummary(report, createGitHubContext(prInfo));
+    const githubContext = createGitHubContext(prInfo);
+    const checkRunUrl =
+      prInfo.isPullRequest || inputs.mode === "risk"
+        ? await createCheckRun(
+            inputs.githubToken,
+            `Qodex / ${inputs.mode.charAt(0).toUpperCase() + inputs.mode.slice(1)}`,
+            github.context.sha,
+            renderCheckRunOutput(report, { githubContext }),
+            getCheckConclusion(report),
+          )
+        : undefined;
+
+    if (inputs.mode === "risk") {
+      await addWorkflowAnnotations(result.output);
+    }
+
+    appendWorkflowSummary(report, githubContext, checkRunUrl);
     await core.summary.write({ overwrite: true });
 
     // Post PR comment for risk and update modes
@@ -861,32 +893,6 @@ async function main(): Promise<void> {
         reviewMode: "full",
       });
       await postPRComment(inputs.githubToken, prInfo.prNumber, prComment);
-    }
-
-    // Create GitHub Check Run
-    if (prInfo.isPullRequest) {
-      const report =
-        inputs.mode === "scan"
-          ? buildScanReport(result.report as ScanReportData)
-          : inputs.mode === "risk"
-            ? buildRiskReport(result.report as RiskReportData)
-            : buildUpdateReport(result.report as UpdateReportData);
-      const checkOutput = renderCheckRunOutput(report, {
-        githubContext: createGitHubContext(prInfo),
-      });
-      const conclusion = getCheckConclusion(report);
-      await createCheckRun(
-        inputs.githubToken,
-        `Qodex / ${inputs.mode.charAt(0).toUpperCase() + inputs.mode.slice(1)}`,
-        github.context.sha,
-        checkOutput,
-        conclusion,
-      );
-    }
-
-    // Add workflow annotations for risk findings
-    if (inputs.mode === "risk") {
-      await addWorkflowAnnotations(result.output);
     }
 
     if (result.exitCode !== 0) {
@@ -911,22 +917,53 @@ async function main(): Promise<void> {
 }
 
 async function addWorkflowAnnotations(output: string): Promise<void> {
+  const maxAnnotations = 50;
   try {
-    const data = JSON.parse(output);
+    const data = JSON.parse(output) as {
+      findings?: Array<{
+        advisoryId?: string;
+        title?: string;
+        severity?: string;
+        packageIdentity?: { name?: string; resolvedVersion?: string };
+        recommendation?: string;
+      }>;
+    };
     if (!data.findings || data.findings.length === 0) return;
 
-    for (const finding of data.findings) {
-      const file = finding.packageIdentity.name;
-      const line = 1; // No specific line in package.json context
-      const title = finding.title || finding.advisoryId;
-      const message = `[${finding.severity.toUpperCase()}] ${finding.advisoryId}: ${title}`;
+    const severityOrder: Record<string, number> = {
+      critical: 0,
+      high: 1,
+      moderate: 2,
+      low: 3,
+      info: 4,
+    };
+    const findings = [...data.findings].sort(
+      (a, b) => (severityOrder[a.severity ?? ""] ?? 5) - (severityOrder[b.severity ?? ""] ?? 5),
+    );
 
-      core.warning(message, {
-        file,
-        startLine: line,
-        endLine: line,
-        title: `Qodex: ${finding.advisoryId}`,
-      });
+    for (const finding of findings.slice(0, maxAnnotations)) {
+      const advisoryId = finding.advisoryId ?? "Risk finding";
+      const severity = (finding.severity ?? "unknown").toUpperCase();
+      const packageName = finding.packageIdentity?.name ?? "Unknown package";
+      const version = finding.packageIdentity?.resolvedVersion;
+      const title = finding.title ?? advisoryId;
+      const recommendation = finding.recommendation
+        ? ` Recommendation: ${finding.recommendation}`
+        : "";
+      const message = `[${severity}] ${packageName}${version ? `@${version}` : ""}: ${title}.${recommendation}`;
+      const properties = { title: `Qodex: ${advisoryId}` };
+
+      if (finding.severity === "critical" || finding.severity === "high") {
+        core.error(message, properties);
+      } else {
+        core.warning(message, properties);
+      }
+    }
+
+    if (findings.length > maxAnnotations) {
+      core.info(
+        `${findings.length - maxAnnotations} additional findings are included in the Qodex report artifact.`,
+      );
     }
   } catch (error) {
     core.warning(`Failed to add workflow annotations: ${error}`);
