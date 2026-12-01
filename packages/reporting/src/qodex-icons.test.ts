@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -28,18 +28,45 @@ describe("Qodex GitHub icons and finding tables", () => {
     }
   });
 
+  it("uses transparent Lucide SVGs without icon backgrounds", () => {
+    const iconSources = Object.values(qodexProvidedIcons)
+      .flatMap((markup) => [...markup.matchAll(/src="[^"]*\/([^/"]+\.svg)"/g)])
+      .map((match) => match[1])
+      .filter((source): source is string => source !== undefined);
+
+    for (const source of iconSources) {
+      const svg = readFileSync(
+        resolve(repositoryRoot, ".github", "assets", "qodex", source),
+        "utf8",
+      );
+      expect(svg).toContain('fill="none"');
+      expect(svg).toContain('stroke="currentColor"');
+      expect(svg).not.toMatch(/background(?:-color)?=/i);
+      expect(svg).not.toMatch(/<rect[^>]*width="24"[^>]*height="24"/);
+    }
+  });
+
   it("uses Qodex-hosted SVG icons rather than emoji or third-party URLs", () => {
-    for (const icon of [
+    const icons = [
       ...Object.values(qodexStatusIcons),
       ...Object.values(qodexSeverityIcons),
       ...Object.values(qodexProvidedIcons),
       ...Object.values(qodexReportIcons),
-    ]) {
+    ];
+
+    for (const icon of icons) {
       expect(icon).toContain("https://raw.githubusercontent.com/useqodex/qodex/");
       expect(icon).toContain("/.github/assets/qodex/");
       expect(icon).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
       expect(icon).not.toContain("raw.githubusercontent.com/ctrf-io");
+      expect(icon).not.toMatch(/background|border-radius|box-shadow/i);
     }
+
+    const testTemplate = readFileSync(
+      resolve(repositoryRoot, ".github", "templates", "qodex-test-report.hbs"),
+      "utf8",
+    );
+    expect(testTemplate).not.toMatch(/background|border-radius|box-shadow/i);
   });
 
   it("renders detailed findings into native table rows and escapes cell markup", () => {

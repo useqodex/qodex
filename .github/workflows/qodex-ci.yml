@@ -40,10 +40,40 @@ jobs:
         id: test
         run: npm run test:ci
 
+      - name: Generate CTRF report
+        id: ctrf-report
+        if: always()
+        uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
+        with:
+          report-path: packages/**/test-results/junit.xml
+          template-path: .github/templates/qodex-test-report.hbs
+          integrations-config: |
+            {
+              "junit-to-ctrf": {
+                "enabled": true,
+                "action": "convert",
+                "options": {
+                  "output": "./reports/ctrf-tests.json",
+                  "toolname": "Vitest",
+                  "useSuiteName": true
+                }
+              }
+            }
+          custom-report: true
+          summary: false
+          status-check: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          status-check-name: Qodex / Tests
+          annotate: true
+          exit-on-no-files: true
+          exit-on-empty: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish Qodex test summary
-        if: always() && steps.test.outcome != 'skipped'
+        if: always() && steps.ctrf-report.outputs.summary != ''
         run: npm exec -- tsx .github/scripts/publish-test-summary.ts
         env:
+          CTRF_SUMMARY: ${{ steps.ctrf-report.outputs.summary }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPDATE_CHECK: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 

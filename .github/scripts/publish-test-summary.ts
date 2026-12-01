@@ -1,55 +1,29 @@
 // biome-ignore-all lint/suspicious/noUndeclaredEnvVars: This script runs directly in GitHub Actions.
 
-import { appendFile, readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { createVitestSummary } from "../../packages/reporting/src/vitest-summary.js";
+import { writeFile } from "node:fs/promises";
 
-const workspaceRoot = process.env.GITHUB_WORKSPACE ?? process.cwd();
-const packagesDirectory = resolve(workspaceRoot, "packages");
-const packages = await readdir(packagesDirectory, { withFileTypes: true });
-const reportPaths = await Promise.all(
-  packages
-    .filter((entry) => entry.isDirectory())
-    .map(async (entry) => {
-      const path = resolve(packagesDirectory, entry.name, "test-results", "results.json");
-      try {
-        await readFile(path);
-        return path;
-      } catch (error) {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "ENOENT"
-        ) {
-          return undefined;
-        }
-        throw error;
-      }
-    }),
-);
-const reports = await Promise.all(
-  reportPaths
-    .filter((path): path is string => path !== undefined)
-    .map(async (path) => JSON.parse(await readFile(path, "utf8")) as unknown),
-);
-const summary = createVitestSummary(reports);
+const reporterSummary = process.env.CTRF_SUMMARY;
 const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-if (!summaryPath) {
-  throw new Error("GITHUB_STEP_SUMMARY is not available");
+if (!reporterSummary || !summaryPath) {
+  throw new Error("The CTRF report summary or GITHUB_STEP_SUMMARY is unavailable");
 }
 
-await appendFile(summaryPath, `\n${summary.markdown}\n`, "utf8");
+const attribution =
+  /^\[Github Test Reporter\]\(https:\/\/github\.com\/ctrf-io\/github-test-reporter\) by \[CTRF\]\(https:\/\/ctrf\.io\/?\)(?:[ \t]+[^\r\n]*)?$/gm;
+const cleanSummary = reporterSummary.replace(attribution, "").trim();
+if (!cleanSummary) {
+  throw new Error("The CTRF report summary is empty after attribution removal");
+}
+
+await writeFile(summaryPath, `${cleanSummary}\n`, "utf8");
 
 if (process.env.UPDATE_CHECK === "true") {
   const repository = process.env.GITHUB_REPOSITORY;
   const sha = process.env.GITHUB_SHA;
   const token = process.env.GITHUB_TOKEN;
   const apiUrl = process.env.GITHUB_API_URL;
-  const serverUrl = process.env.GITHUB_SERVER_URL;
-  const runId = process.env.GITHUB_RUN_ID;
-  if (!repository || !sha || !token || !apiUrl || !serverUrl || !runId) {
-    throw new Error("GitHub check-run environment is incomplete");
+  if (!repository || !sha || !token || !apiUrl) {
+    throw new Error("GitHub repository, SHA, API URL, or token is unavailable");
   }
 
   const [owner, repo] = repository.split("/");
@@ -57,15 +31,67 @@ if (process.env.UPDATE_CHECK === "true") {
     throw new Error(`Invalid GITHUB_REPOSITORY value: ${repository}`);
   }
 
-  const checkSummary =
-    summary.markdown.length <= 65000
-      ? summary.markdown
-      : `${summary.markdown.split("<details>", 1)[0]?.slice(0, 64000).trimEnd()}\n\nFull test cases are available in the workflow summary.`;
   const apiBase = `${apiUrl.replace(/\/+$/, "")}/`;
+  const checkRunsUrl = new URL(
+    `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(sha)}/check-runs?check_name=${encodeURIComponent("Qodex / Tests")}&per_page=100`,
+    apiBase,
+  );
+  const checkRunsResponse = await fetch(checkRunsUrl, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!checkRunsResponse.ok) {
+    throw new Error(
+      `Failed to read the Qodex test check run (${checkRunsResponse.status}): ${await checkRunsResponse.text()}`,
+    );
+  }
+  const checkRunsPayload: unknown = await checkRunsResponse.json();
+  if (
+    typeof checkRunsPayload !== "object" ||
+    checkRunsPayload === null ||
+    !("check_runs" in checkRunsPayload) ||
+    !Array.isArray(checkRunsPayload.check_runs)
+  ) {
+    throw new Error("GitHub returned an invalid check-runs response");
+  }
+  const checkRun = checkRunsPayload.check_runs.find(
+    (run) =>
+      typeof run === "object" &&
+      run !== null &&
+      "name" in run &&
+      run.name === "Qodex / Tests" &&
+      "id" in run &&
+      typeof run.id === "number" &&
+      "output" in run &&
+      typeof run.output === "object" &&
+      run.output !== null &&
+      "title" in run.output &&
+      typeof run.output.title === "string",
+  );
+  if (
+    typeof checkRun !== "object" ||
+    checkRun === null ||
+    !("id" in checkRun) ||
+    typeof checkRun.id !== "number" ||
+    !("output" in checkRun) ||
+    typeof checkRun.output !== "object" ||
+    checkRun.output === null ||
+    !("title" in checkRun.output) ||
+    typeof checkRun.output.title !== "string"
+  ) {
+    throw new Error("The Qodex / Tests check run was not created by CTRF");
+  }
+
   const response = await fetch(
-    new URL(`repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/check-runs`, apiBase),
+    new URL(
+      `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/check-runs/${checkRun.id}`,
+      apiBase,
+    ),
     {
-      method: "POST",
+      method: "PATCH",
       headers: {
         Accept: "application/vnd.github+json",
         Authorization: `Bearer ${token}`,
@@ -73,21 +99,16 @@ if (process.env.UPDATE_CHECK === "true") {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        name: "Qodex / Tests",
-        head_sha: sha,
-        status: "completed",
-        conclusion: summary.failed > 0 ? "failure" : "success",
-        details_url: `${serverUrl}/${repository}/actions/runs/${runId}`,
         output: {
-          title: `${summary.total} tests`,
-          summary: checkSummary,
+          title: checkRun.output.title,
+          summary: cleanSummary.slice(0, 65000),
         },
       }),
     },
   );
   if (!response.ok) {
     throw new Error(
-      `Failed to publish the Qodex test check run (${response.status}): ${await response.text()}`,
+      `Failed to remove CTRF attribution from the Qodex test check run (${response.status}): ${await response.text()}`,
     );
   }
 }

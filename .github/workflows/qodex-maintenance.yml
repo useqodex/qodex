@@ -40,15 +40,44 @@ jobs:
 
       - name: Test update strategy and planner
         id: test_updates
-        run: npm run test --workspace=@qodex/updates -- --reporter=default --reporter=json --outputFile=test-results/results.json
+        run: npm run test --workspace=@qodex/updates -- --reporter=default --reporter=json --reporter=junit --outputFile.json=test-results/results.json --outputFile.junit=test-results/junit.xml
 
       - name: Test bot detector and cooldown behavior
         id: test_bot
-        run: npm run test --workspace=@qodex/bot -- --reporter=default --reporter=json --outputFile=test-results/results.json
+        run: npm run test --workspace=@qodex/bot -- --reporter=default --reporter=json --reporter=junit --outputFile.json=test-results/results.json --outputFile.junit=test-results/junit.xml
+
+      - name: Generate CTRF report
+        id: ctrf-report
+        if: always()
+        uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
+        with:
+          report-path: packages/**/test-results/junit.xml
+          template-path: .github/templates/qodex-test-report.hbs
+          integrations-config: |
+            {
+              "junit-to-ctrf": {
+                "enabled": true,
+                "action": "convert",
+                "options": {
+                  "output": "./reports/ctrf-tests.json",
+                  "toolname": "Vitest",
+                  "useSuiteName": true
+                }
+              }
+            }
+          custom-report: true
+          summary: false
+          annotate: false
+          exit-on-no-files: true
+          exit-on-empty: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish Qodex test summary
-        if: always() && steps.test_updates.outcome != 'skipped'
+        if: always() && steps.ctrf-report.outputs.summary != ''
         run: npm exec -- tsx .github/scripts/publish-test-summary.ts
+        env:
+          CTRF_SUMMARY: ${{ steps.ctrf-report.outputs.summary }}
 
       - name: Publish Qodex workflow summary
         if: always() && steps.checkout.outcome == 'success'
