@@ -1,8 +1,7 @@
 // biome-ignore-all lint/suspicious/noUndeclaredEnvVars: This script runs directly in GitHub Actions.
 
 import { execFileSync } from "node:child_process";
-import { appendFile, readFile } from "node:fs/promises";
-import { qodexProvidedIcons, qodexStatusIcons } from "../../packages/reporting/src/qodex-icons.js";
+import { readFile } from "node:fs/promises";
 
 interface LockEntry {
   name?: string;
@@ -122,15 +121,6 @@ function compareLocks(
   return changes.sort((left, right) => left.name.localeCompare(right.name));
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function parseAllowedLicenses(yaml: string): Set<string> {
   const lines = yaml.split(/\r?\n/);
   const sectionIndex = lines.findIndex((line) => /^\s*allow-licenses:\s*$/.test(line));
@@ -172,28 +162,6 @@ const changes = compareLocks(
   parseAllowedLicenses(policyText),
 );
 const violations = changes.filter((change) => !change.allowed);
-const rows = changes.map(
-  (change) =>
-    `<tr><td>${change.allowed ? qodexStatusIcons.passed : qodexStatusIcons.failed} ${escapeHtml(change.allowed ? "Allowed" : "Review required")}</td><td>${escapeHtml(change.name)}</td><td>${change.change}</td><td>${escapeHtml(change.previousVersion)}</td><td>${escapeHtml(change.currentVersion)}</td><td>${escapeHtml(change.license)}</td></tr>`,
-);
-const table = `<table><thead><tr><th>Policy</th><th>Package</th><th>Change</th><th>Previous</th><th>Current</th><th>License</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
-const summary = [
-  `## ${qodexProvidedIcons["boxes-linked"]} Dependency License Review`,
-  "",
-  `**Packages reviewed:** ${changes.length} | **Policy violations:** ${violations.length}`,
-  "",
-  table,
-  "",
-  violations.length === 0
-    ? "No license policy violations detected."
-    : "One or more changed dependencies require license review.",
-].join("\n");
-const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-if (!summaryPath) {
-  throw new Error("GITHUB_STEP_SUMMARY is not available");
-}
-
-await appendFile(summaryPath, `\n${summary}\n`, "utf8");
 if (violations.length > 0) {
   console.error(
     `Dependency license policy violations: ${violations.map((item) => item.name).join(", ")}`,

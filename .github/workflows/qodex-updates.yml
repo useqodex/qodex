@@ -74,9 +74,3 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
           GITHUB_REPOSITORY_NAME: ${{ github.event.repository.name }}
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}

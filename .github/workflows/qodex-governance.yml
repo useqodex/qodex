@@ -72,7 +72,6 @@ jobs:
         uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
         with:
           report-path: packages/**/test-results/junit.xml
-          template-path: .github/templates/qodex-test-report.hbs
           integrations-config: |
             {
               "junit-to-ctrf": {
@@ -85,7 +84,7 @@ jobs:
                 }
               }
             }
-          custom-report: true
+          summary-report: true
           summary: false
           annotate: false
           exit-on-no-files: true
@@ -98,12 +97,6 @@ jobs:
         run: npm exec -- tsx .github/scripts/publish-test-summary.ts
         env:
           CTRF_SUMMARY: ${{ steps.ctrf-report.outputs.summary }}
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}
 
   dependency-review:
     name: Check changed dependency licenses
@@ -132,9 +125,3 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: npm exec -- tsx .github/scripts/review-dependencies.ts
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}

@@ -59,6 +59,7 @@ jobs:
           fail-on-risk: true
           risk-min-severity: moderate
           result-file: qodex-risk-result.json
+          summary: false
 
       - name: Analyze dependency call-site reachability
         if: always() && hashFiles('qodex-risk-result.json') != ''
@@ -87,9 +88,3 @@ jobs:
             qodex-review-result.json
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}

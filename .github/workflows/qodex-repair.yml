@@ -65,9 +65,3 @@ jobs:
           path: qodex-repair-plan.json
           if-no-files-found: warn
           retention-days: 7
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}

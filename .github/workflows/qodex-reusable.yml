@@ -97,6 +97,7 @@ jobs:
           mode: scan
           working-directory: ${{ inputs.working_directory }}
           github-token: ${{ secrets.github-token || github.token }}
+          summary: false
 
       - name: Analyze dependency risk
         if: inputs.operation == 'risk' || inputs.operation == 'full'
@@ -108,6 +109,7 @@ jobs:
           working-directory: ${{ inputs.working_directory }}
           github-token: ${{ secrets.github-token || github.token }}
           fail-on-risk: ${{ inputs.fail_on_risk }}
+          summary: false
 
       - name: Plan dependency updates (dry run)
         if: inputs.operation == 'update' || inputs.operation == 'full'
@@ -130,11 +132,3 @@ jobs:
             exit 1
           fi
           node "$QODEX_CLI" review --base "$BASE_SHA" --head "$HEAD_SHA" --format json
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout_qodex.outcome == 'success'
-        working-directory: .qodex
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}
-          QODEX_ICON_REF: ${{ steps.checkout_qodex.outputs.commit }}

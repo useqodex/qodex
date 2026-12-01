@@ -61,12 +61,6 @@ describe("Qodex GitHub icons and finding tables", () => {
       expect(icon).not.toContain("raw.githubusercontent.com/ctrf-io");
       expect(icon).not.toMatch(/background|border-radius|box-shadow/i);
     }
-
-    const testTemplate = readFileSync(
-      resolve(repositoryRoot, ".github", "templates", "qodex-test-report.hbs"),
-      "utf8",
-    );
-    expect(testTemplate).not.toMatch(/background|border-radius|box-shadow/i);
   });
 
   it("renders detailed findings into native table rows and escapes cell markup", () => {

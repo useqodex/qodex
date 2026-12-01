@@ -46,7 +46,6 @@ jobs:
         uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
         with:
           report-path: packages/**/test-results/junit.xml
-          template-path: .github/templates/qodex-test-report.hbs
           integrations-config: |
             {
               "junit-to-ctrf": {
@@ -59,7 +58,7 @@ jobs:
                 }
               }
             }
-          custom-report: true
+          summary-report: true
           summary: false
           status-check: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           status-check-name: Qodex / Tests
@@ -82,9 +81,3 @@ jobs:
 
       - name: Run source policy
         run: npm run source-policy
-
-      - name: Publish Qodex workflow summary
-        if: always() && steps.checkout.outcome == 'success'
-        run: npm exec -- tsx .github/scripts/publish-workflow-summary.ts
-        env:
-          QODEX_JOB_STATUS: ${{ job.status }}
