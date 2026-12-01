@@ -37,6 +37,7 @@ jobs:
         run: npm run test:ci
 
       - name: Publish test report
+        id: ctrf-report
         if: always()
         uses: ctrf-io/github-test-reporter@c2e2997afb89a9a515d83121ce7499e272630446 # v1.4.0
         with:
@@ -54,6 +55,7 @@ jobs:
               }
             }
           github-report: true
+          summary: false
           status-check: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           status-check-name: Qodex / Tests
           annotate: true
@@ -62,6 +64,14 @@ jobs:
           exit-on-fail: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish test summary without attribution
+        if: always() && steps.ctrf-report.outputs.summary != ''
+        run: npm exec -- tsx .github/scripts/publish-ctrf-summary.ts
+        env:
+          CTRF_SUMMARY: ${{ steps.ctrf-report.outputs.summary }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_CHECK: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
       - name: Build packages
         run: npm run build
