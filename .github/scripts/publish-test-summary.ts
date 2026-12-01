@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noUndeclaredEnvVars: This script runs directly in GitHub Actions.
 
 import { writeFile } from "node:fs/promises";
+import { normalizeCtrfGithubSummary } from "../../packages/reporting/src/ctrf-summary.js";
 
 const reporterSummary = process.env.CTRF_SUMMARY;
 const summaryPath = process.env.GITHUB_STEP_SUMMARY;
@@ -10,7 +11,7 @@ if (!reporterSummary || !summaryPath) {
 
 const attribution =
   /^\[Github Test Reporter\]\(https:\/\/github\.com\/ctrf-io\/github-test-reporter\) by \[CTRF\]\(https:\/\/ctrf\.io\/?\)(?:[ \t]+[^\r\n]*)?$/gm;
-const cleanSummary = reporterSummary.replace(attribution, "").trim();
+const cleanSummary = normalizeCtrfGithubSummary(reporterSummary.replace(attribution, ""));
 if (!cleanSummary) {
   throw new Error("The CTRF report summary is empty after attribution removal");
 }
